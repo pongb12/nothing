@@ -3,6 +3,7 @@
     "name": "OpenNOW",
     "tagline": "Open-source cloud gaming client",
     "description": "Cloud gaming, open source.",
+    "forkNotice": "This is an unofficial fork of OpenNow developed by pongb12 with its own features, additions, improvements to OpenNow, and Vietnamese localization. Main support for Windows.",
     "actions": {
       "add": "Add",
       "back": "Back",
@@ -446,6 +447,13 @@
       "about": "About",
       "thanks": "Thanks"
     },
+    "navGroups": {
+      "account": "Account",
+      "streaming": "Streaming",
+      "controls": "Controls",
+      "app": "App",
+      "streamHealth": "Stream Health"
+    },
     "region": {
       "title": "Region",
       "autoBest": "Auto (Best)",
@@ -579,6 +587,17 @@
       "filmGrain": "Film Grain",
       "reset": "Reset to defaults"
     },
+    "upscaleMode": {
+      "title": "Upscale Mode",
+      "hint": "Client-side upscaling filter applied before display. WebRTC streaming only.",
+      "native": "Native",
+      "fsr": "FSR",
+      "anime4k": "Anime4K",
+      "recommended": "Recommended",
+      "nativeHint": "No additional upscaling. The stream is rendered at its native resolution.",
+      "fsrHint": "AMD FidelityFX Super Resolution 1.0 — spatial upscaler that sharpens edges and reduces aliasing.",
+      "anime4kHint": "Anime4K — luminance-aware upscaling optimized for animated content."
+    },
     "codecDiagnostics": {
       "advanced": "Advanced - Codec Diagnostics",
       "title": "Codec Diagnostics",
@@ -695,6 +714,12 @@
       "escapeExitsFullscreenHint": "When enabled, pressing Escape will exit fullscreen. When disabled (default), Escape is forwarded to the game while the mouse is pointer-locked.",
       "discordRichPresence": "Discord Rich Presence",
       "discordRichPresenceHint": "Show the game you are streaming as your Discord activity, including elapsed time.",
+      "enableGameMode": "Windows Game Mode",
+      "enableGameModeHint": "Enable Windows Game Mode while streaming to reduce background activity and improve latency.",
+      "disableFullscreenOptimizations": "Disable Fullscreen Optimizations",
+      "disableFullscreenOptimizationsHint": "Apply the --disable-fullscreen-optimizations flag for better alt-tab behavior on Windows 11.",
+      "fullscreenMonitor": "Fullscreen Monitor",
+      "fullscreenMonitorHint": "Select which monitor to use for fullscreen display. Default is the current monitor.",
       "posterSize": "Poster Size",
       "posterSizeHint": "Adjusts game posters in real time across the library.",
       "showSessionTimeRemainingInStatsOverlay": "Session Time in Stats Overlay",
@@ -727,6 +752,9 @@
       "exportLogs": "Export Logs",
       "exportLogsHint": "Download debug logs with sensitive data redacted for privacy",
       "exportLogsFailed": "Failed to export logs. Please try again.",
+      "reportIssue": "Report Issue",
+      "reportIssueHint": "Open a pre-filled GitHub issue with anonymized debug info attached.",
+      "reportIssueFailed": "Failed to create issue report. Please try again.",
       "deleteCache": "Delete Cache",
       "deleteCacheHint": "Clear all cached game data, images, and metadata",
       "deleteCacheConfirm": "Are you sure you want to delete all cached data? This will clear all game metadata, images, and library information.",
@@ -777,7 +805,15 @@
       "framePacing": "Frame Pacing",
       "lowestLatency": "Lowest Latency",
       "smoothGsync": "Smooth G-Sync",
-      "framePacingHint": "Lowest Latency avoids G-Sync pacing and is best for mouse feel. Smooth G-Sync can reduce tearing, but may cap rendering to the monitor refresh rate."
+      "framePacingHint": "Lowest Latency avoids G-Sync pacing and is best for mouse feel. Smooth G-Sync can reduce tearing, but may cap rendering to the monitor refresh rate.",
+      "nativeBackendAuto": "Pick the default native path for the session",
+      "nativeBackendD3d12": "Use the D3D12 decoder and renderer",
+      "nativeBackendD3d11": "Use the D3D11 decoder and renderer",
+      "runtimeBundledUsed": "Bundled Runtime Used",
+      "runtimeBundledFound": "Bundled Runtime Found",
+      "runtimeSystem": "System Runtime",
+      "runtimeMissing": "Runtime Missing",
+      "runtimeUnknown": "Runtime Unknown"
     },
     "thanks": {
       "title": "Thanks for helping OpenNOW grow",
@@ -795,7 +831,22 @@
       "loadingContributors": "Loading contributors from GitHub...",
       "loadingSupporters": "Loading supporters from GitHub Sponsors...",
       "noContributors": "No contributors could be shown right now.",
-      "noSupporters": "No supporters could be shown right now."
+      "noSupporters": "No supporters could be shown right now.",
+      "unofficialEditor": "Unofficial Editor",
+      "communityLoadError": "Unable to load community acknowledgements right now."
+    },
+    "streamHealth": {
+      "title": "Stream Health History",
+      "subtitle": "Per-session network and stream quality metrics",
+      "loading": "Loading session data...",
+      "loadFailed": "Failed to load session health data.",
+      "empty": "No session history yet. Complete a streaming session to see health data here.",
+      "duration": "Duration",
+      "ping": "Ping",
+      "maxValue": "max {{value}}",
+      "jitter": "Jitter",
+      "loss": "Loss",
+      "resolutionChanges": "Resolution changes"
     }
   },
   "navbar": {
@@ -870,7 +921,19 @@
     "sessionResumeFailedDescription": "The connection to the running session was lost and resume failed.",
     "queueAdPlayTimeout": "Ad play timeout",
     "queueAdVideoStuck": "Ad video is stuck",
-    "queueAdUrlLoad": "Error loading url"
+    "queueAdUrlLoad": "Error loading url",
+    "regionUnavailableTitle": "Region Unavailable",
+    "regionUnavailableDescription": "The selected server region currently has no available capacity. Try switching to a different region or try again later.",
+    "regionUnavailableAction": "Switch Region",
+    "nativeStreamerErrorTitle": "Native Streamer Error",
+    "nativeStreamerErrorDescription": "The native streaming backend encountered an error. Try disabling the native streamer in settings and launching again.",
+    "nativeStreamerErrorAction": "Disable Native Streamer",
+    "networkErrorTitle": "Network Connection Issue",
+    "networkErrorDescription": "A network error occurred while connecting to the GeForce NOW servers. Try lowering your stream resolution or bitrate, or check your internet connection.",
+    "networkErrorAction": "Lower Resolution"
+  },
+  "commandPalette": {
+    "noMatchingSections": "No matching sections"
   },
   "releaseHighlights": {
     "kicker": "What's new",

@@ -1,23 +1,7 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import type {
-  VideoCodec,
-  ColorQuality,
-  VideoAccelerationPreference,
-  MicrophoneMode,
-  GameLanguage,
-  AspectRatio,
-  KeyboardLayout,
-  StreamClientMode,
-  NativeStreamerBackendPreference,
-  NativeVideoBackendPreference,
-  NativeStreamerFeatureMode,
-  NativeTransitionDiagnostics,
-  AppAccentColor,
-  AppTheme,
-  VideoShaderSettings,
-} from "@shared/gfn";
+import type { AppAccentColor, AppTheme, NativeVideoBackendPreference, Settings } from "@shared/gfn";
 import {
   DEFAULT_KEYBOARD_LAYOUT,
   DEFAULT_VIDEO_SHADER_SETTINGS,
@@ -27,137 +11,7 @@ import {
   normalizeVideoShaderSettings,
 } from "@shared/gfn";
 
-export interface Settings {
-  /** Video resolution (e.g., "1920x1080") */
-  resolution: string;
-  /** Aspect ratio (16:9, 16:10, 21:9, 32:9) */
-  aspectRatio: AspectRatio;
-  /** Game poster size multiplier used by the renderer */
-  posterSizeScale: number;
-  /** Target FPS (30, 60, 120, etc.) */
-  fps: number;
-  /** Maximum bitrate in Mbps (cap at 150) */
-  maxBitrateMbps: number;
-  /** Recording video bitrate in Mbps (null = MediaRecorder auto, cap at 200) */
-  recordingBitrateMbps: number | null;
-  /** Stream client implementation to use for new sessions */
-  streamClientMode: StreamClientMode;
-  /** Native streamer backend preference for new native sessions */
-  nativeStreamerBackend: NativeStreamerBackendPreference;
-  /** Native GStreamer video backend preference for Windows DirectX paths */
-  nativeVideoBackend: NativeVideoBackendPreference;
-  /** Optional path to a custom native streamer executable */
-  nativeStreamerExecutablePath: string;
-  /** Native-only override for Cloud G-Sync / VRR display detection */
-  nativeCloudGsyncMode: NativeStreamerFeatureMode;
-  /** Native D3D sink fullscreen presentation override */
-  nativeD3dFullscreenMode: NativeStreamerFeatureMode;
-  /** Use the native GStreamer renderer window instead of Electron HWND embedding */
-  nativeExternalRenderer: boolean;
-  /** Show the native streamer's own stats overlay while native streaming */
-  showNativeStreamerStats: boolean;
-  /** Preferred video codec */
-  codec: VideoCodec;
-  /** Preferred video decode acceleration mode */
-  decoderPreference: VideoAccelerationPreference;
-  /** Preferred video encode acceleration mode */
-  encoderPreference: VideoAccelerationPreference;
-  /** Color quality (bit depth + chroma subsampling) */
-  colorQuality: ColorQuality;
-  /** Preferred region URL (empty = auto) */
-  region: string;
-  /** Enable the optional proxy for Nvidia games catalog, session creation, and queue polling */
-  sessionProxyEnabled: boolean;
-  /** Optional proxy used for Nvidia games catalog, session creation, and queue polling */
-  sessionProxyUrl: string;
-  /** Enable clipboard paste into stream */
-  clipboardPaste: boolean;
-  /** Enable experimental gyroscope controller input mapping */
-  enableGyroscopeControls: boolean;
-  /** macOS-only workaround that restores Chromium's older HID path for Steam Controller compatibility */
-  steamControllerCompatibilityMode: boolean;
-  /** Use the WebRTC cursor_channel overlay instead of leaving cursor rendering to the stream */
-  nativeCursorOverlay: boolean;
-  /** Mouse sensitivity multiplier */
-  mouseSensitivity: number;
-  /** Software mouse acceleration strength percentage (1-150) */
-  mouseAcceleration: number;
-  /** Toggle stats overlay shortcut */
-  shortcutToggleStats: string;
-  /** Toggle pointer lock shortcut */
-  shortcutTogglePointerLock: string;
-  /** Toggle fullscreen shortcut */
-  shortcutToggleFullscreen: string;
-  /** Stop stream shortcut */
-  shortcutStopStream: string;
-  /** Toggle anti-AFK shortcut */
-  shortcutToggleAntiAfk: string;
-  /** Toggle microphone shortcut */
-  shortcutToggleMicrophone: string;
-  /** Take screenshot shortcut */
-  shortcutScreenshot: string;
-  /** Toggle stream recording shortcut */
-  shortcutToggleRecording: string;
-  /** How often to re-show the session timer while streaming (0 = off) */
-  sessionClockShowEveryMinutes: number;
-  /** How long the session timer stays visible when it appears */
-  sessionClockShowDurationSeconds: number;
-  /** Microphone mode: disabled, push-to-talk, or voice-activity */
-  microphoneMode: MicrophoneMode;
-  /** Preferred microphone device ID (empty = default) */
-  microphoneDeviceId: string;
-  /** Hide stream buttons (mic/fullscreen/end-session) while streaming */
-  hideStreamButtons: boolean;
-  /** Show the Anti-AFK indicator badge while streaming */
-  showAntiAfkIndicator: boolean;
-  /** Show the stats overlay automatically when a stream launches */
-  showStatsOnLaunch: boolean;
-  /** Skip the free-tier queue server selection modal and launch with default routing */
-  hideServerSelector: boolean;
-  /** Desktop UI accent preset */
-  appAccentColor: AppAccentColor;
-  /** UI Theme */
-  appTheme: AppTheme;
-  /** Use translucent overlays for settings and navbars */
-  translucentUI: boolean;
-  /** Use the large-screen controller-oriented shell and library layout */
-  controllerMode: boolean;
-  /** Launch fullscreen with Controller Mode enabled, like GeForce NOW's TV mode */
-  launchInConsoleMode: boolean;
-  /** Automatically enter fullscreen when launching a stream */
-  autoFullScreen: boolean;
-  favoriteGameIds: string[];
-  /** Enable the live elapsed session counter */
-  sessionCounterEnabled: boolean;
-  /** Also show the session-limit countdown in the stats overlay while streaming */
-  showSessionTimeRemainingInStatsOverlay: boolean;
-  /** Window width */
-  windowWidth: number;
-  /** Window height */
-  windowHeight: number;
-  /** Keyboard layout for mapping physical keys inside the remote session */
-  keyboardLayout: KeyboardLayout;
-  /** In-game language setting (sent to GFN servers via languageCode parameter) */
-  gameLanguage: GameLanguage;
-  /** User opt-in for NVIDIA's per-game in-game graphics/settings persistence */
-  enablePersistingInGameSettings: boolean;
-  /** Experimental request for Low Latency, Low Loss, Scalable throughput on new sessions */
-  enableL4S: boolean;
-  /** Request Cloud G-Sync / Variable Refresh Rate on new sessions */
-  enableCloudGsync: boolean;
-  /** Hidden diagnostics for native transition recovery and 240 FPS server-side stream changes */
-  nativeTransitionDiagnostics?: NativeTransitionDiagnostics;
-  /** Show the currently streaming game as Discord Rich Presence activity */
-  discordRichPresence: boolean;
-  /** Automatically check GitHub Releases for app updates in the background */
-  autoCheckForUpdates: boolean;
-  /** When true, pressing Escape will exit fullscreen; when false Escape is sent to the game while pointer-locked */
-  allowEscapeToExitFullscreen?: boolean;
-  /** Last version for which the release highlights modal was acknowledged (empty = never) */
-  lastSeenReleaseHighlightsVersion: string;
-  /** Client-side GPU post-processing shaders applied to the stream (web client mode) */
-  videoShader: VideoShaderSettings;
-}
+export type { Settings } from "@shared/gfn";
 
 const defaultStopShortcut = "Ctrl+Shift+Q";
 const defaultAntiAfkShortcut = "Ctrl+Shift+K";
@@ -231,6 +85,7 @@ const DEFAULT_SETTINGS: Settings = {
   shortcutToggleMicrophone: defaultMicShortcut,
   shortcutScreenshot: "F11",
   shortcutToggleRecording: "F12",
+  shortcutToggleHud: "F3",
   microphoneMode: "disabled",
   microphoneDeviceId: "",
   hideStreamButtons: false,
@@ -261,6 +116,13 @@ const DEFAULT_SETTINGS: Settings = {
   allowEscapeToExitFullscreen: false,
   lastSeenReleaseHighlightsVersion: "",
   videoShader: { ...DEFAULT_VIDEO_SHADER_SETTINGS },
+  upscaleMode: "native",
+  wasapiExclusive: "disabled",
+  controllerMappingProfile: "",
+  dvrBufferSeconds: 0,
+  enableGameMode: false,
+  disableFullscreenOptimizations: false,
+  fullscreenMonitorId: "",
 };
 
 const SHORTCUT_SETTING_KEYS = [
@@ -272,6 +134,7 @@ const SHORTCUT_SETTING_KEYS = [
   "shortcutToggleMicrophone",
   "shortcutScreenshot",
   "shortcutToggleRecording",
+  "shortcutToggleHud",
 ] as const satisfies readonly (keyof Settings)[];
 
 type ShortcutSettingKey = typeof SHORTCUT_SETTING_KEYS[number];
@@ -287,6 +150,7 @@ const SIDEBAR_RESERVED_SHORTCUT_FALLBACKS: Record<ShortcutSettingKey, readonly s
   shortcutToggleMicrophone: [defaultMicShortcut, "Ctrl+Alt+M", "Ctrl+Alt+Shift+M"],
   shortcutScreenshot: ["F11", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Shift+F11", "Ctrl+Alt+Shift+S"],
   shortcutToggleRecording: ["F12", "Ctrl+Shift+R", "Ctrl+Alt+R", "Ctrl+Shift+F12", "Ctrl+Alt+Shift+R"],
+  shortcutToggleHud: ["F3", "Ctrl+Shift+F3", "Ctrl+Alt+F3"],
 };
 
 function normalizeShortcutForComparison(value: string): string {
@@ -459,6 +323,11 @@ export class SettingsManager {
     const videoShader = normalizeVideoShaderSettings(settings.videoShader);
     if (JSON.stringify(settings.videoShader) !== JSON.stringify(videoShader)) {
       settings.videoShader = videoShader;
+      migrated = true;
+    }
+
+    if ((settings.upscaleMode as string) === "none") {
+      settings.upscaleMode = "native";
       migrated = true;
     }
 

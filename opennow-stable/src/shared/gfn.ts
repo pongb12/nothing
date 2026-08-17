@@ -135,6 +135,8 @@ export function colorQualityIs10Bit(cq: ColorQuality): boolean {
   return cq.startsWith("10bit");
 }
 
+export type UpscaleMode = "native" | "fsr" | "anime4k";
+export type WasapiExclusiveMode = "disabled" | "enabled";
 export type AppAccentColor = "green" | "blue" | "violet" | "amber" | "rose";
 export type AppTheme = "light" | "dark" | "auto";
 export type MicrophoneMode = "disabled" | "push-to-talk" | "voice-activity";
@@ -271,6 +273,8 @@ export interface VideoShaderSettings {
   vibrance: number;
   /** Animated film grain amount, 0-100 (0 = off) */
   filmGrain: number;
+  /** Upscaling mode applied before color grading */
+  upscaleMode: UpscaleMode;
 }
 
 export const DEFAULT_VIDEO_SHADER_SETTINGS: Readonly<VideoShaderSettings> = Object.freeze({
@@ -281,6 +285,7 @@ export const DEFAULT_VIDEO_SHADER_SETTINGS: Readonly<VideoShaderSettings> = Obje
   brightness: 100,
   vibrance: 0,
   filmGrain: 0,
+  upscaleMode: "native",
 });
 
 function clampShaderValue(raw: unknown, min: number, max: number, fallback: number): number {
@@ -298,6 +303,8 @@ export function normalizeVideoShaderSettings(raw: unknown): VideoShaderSettings 
     return { ...defaults };
   }
   const candidate = raw as Partial<Record<keyof VideoShaderSettings, unknown>>;
+  const validModes: UpscaleMode[] = ["native", "fsr", "anime4k"];
+  const rawMode = String(candidate.upscaleMode ?? "").toLowerCase();
   return {
     enabled: candidate.enabled === true,
     sharpen: clampShaderValue(candidate.sharpen, 0, 100, defaults.sharpen),
@@ -306,6 +313,7 @@ export function normalizeVideoShaderSettings(raw: unknown): VideoShaderSettings 
     brightness: clampShaderValue(candidate.brightness, 50, 150, defaults.brightness),
     vibrance: clampShaderValue(candidate.vibrance, 0, 100, defaults.vibrance),
     filmGrain: clampShaderValue(candidate.filmGrain, 0, 100, defaults.filmGrain),
+    upscaleMode: validModes.includes(rawMode as UpscaleMode) ? (rawMode as UpscaleMode) : defaults.upscaleMode,
   };
 }
 
@@ -313,7 +321,8 @@ export function normalizeVideoShaderSettings(raw: unknown): VideoShaderSettings 
 export function videoShaderHasVisibleEffect(settings: VideoShaderSettings): boolean {
   return (
     settings.enabled &&
-    (settings.sharpen > 0 ||
+    (settings.upscaleMode !== "native" ||
+      settings.sharpen > 0 ||
       settings.saturation !== 100 ||
       settings.contrast !== 100 ||
       settings.brightness !== 100 ||
@@ -362,6 +371,8 @@ export interface Settings {
   shortcutToggleMicrophone: string;
   shortcutScreenshot: string;
   shortcutToggleRecording: string;
+  /** Toggle HUD overlay shortcut */
+  shortcutToggleHud: string;
   microphoneMode: MicrophoneMode;
   microphoneDeviceId: string;
   hideStreamButtons: boolean;
@@ -410,6 +421,20 @@ export interface Settings {
   lastSeenReleaseHighlightsVersion: string;
   /** Client-side GPU post-processing shaders applied to the stream (web client mode) */
   videoShader: VideoShaderSettings;
+  /** Upscaling mode applied client-side (FSR 1.0, Anime4K, or none) */
+  upscaleMode: UpscaleMode;
+  /** WASAPI Exclusive mode for Windows audio (native streamer only) */
+  wasapiExclusive: WasapiExclusiveMode;
+  /** Controller mapping profile for remapping gamepad inputs */
+  controllerMappingProfile: string;
+  /** DVR buffer length in seconds (0 = disabled) */
+  dvrBufferSeconds: number;
+  /** Enable Windows Game Mode during streaming */
+  enableGameMode: boolean;
+  /** Pass --disable-fullscreen-optimizations to Chromium for better alt-tab */
+  disableFullscreenOptimizations: boolean;
+  /** Target monitor for fullscreen (empty = default / current monitor) */
+  fullscreenMonitorId: string;
 }
 
 export const DEFAULT_STREAM_PREFERENCES: Readonly<Pick<Settings, "codec" | "colorQuality">> = Object.freeze({
@@ -1067,6 +1092,10 @@ export interface StreamSettings {
   nativeTransitionDiagnostics?: NativeTransitionDiagnostics;
   /** Requested session app launch mode; "gamepadFriendly" asks NVIDIA to launch games big-picture style. */
   appLaunchMode?: AppLaunchMode;
+  /** Client-side upscaling filter applied before display (FSR 1.0 or Anime4K) */
+  upscaleMode?: UpscaleMode;
+  /** WASAPI Exclusive mode for Windows low-latency audio (native streamer only) */
+  wasapiExclusive?: WasapiExclusiveMode;
 }
 
 export interface SessionCreateRequest {
@@ -1341,7 +1370,8 @@ export type NativeStreamerShortcutAction =
   | "toggleAntiAfk"
   | "toggleMicrophone"
   | "screenshot"
-  | "toggleRecording";
+  | "toggleRecording"
+  | "toggleHud";
 
 export interface NativeStreamerShortcutBindings {
   toggleStats: string;
@@ -1352,6 +1382,7 @@ export interface NativeStreamerShortcutBindings {
   toggleMicrophone: string;
   screenshot: string;
   toggleRecording: string;
+  toggleHud: string;
 }
 
 export interface NativeStreamerSessionContext {
@@ -1443,6 +1474,7 @@ export type MainToRendererSignalingEvent =
   | { type: "native-input-capture-changed"; captured: boolean }
   | { type: "native-stream-started"; message?: string }
   | { type: "native-stream-stopped"; reason?: string }
+  | { type: "native-streamer-crashed"; reason: string; queuedRemoteIce: IceCandidatePayload[] }
   | { type: "native-stream-stats"; stats: NativeStreamStats }
   | { type: "native-stream-transition"; transition: NativeVideoTransition }
   | { type: "native-input-ready"; protocolVersion: number }
@@ -1505,7 +1537,7 @@ export interface ReleaseHighlightsPayload {
   /** Release notes in markdown format */
   bodyMarkdown: string;
   /** Where the body came from */
-  source: "github" | "updater-cache" | "fallback";
+  source: "github" | "updater-cache" | "fallback" | "built-in";
 }
 
 export interface AppUpdaterProgress {
@@ -1693,6 +1725,44 @@ export interface OpenNowApi {
 
   /** Subscribe to automatic release-highlights show events from main process */
   onReleaseHighlightsShow(listener: (payload: ReleaseHighlightsPayload) => void): () => void;
+
+  /** Store a session health entry for the stream health dashboard */
+  storeSessionHealth(input: SessionHealthEntry): Promise<void>;
+
+  /** List all stored session health entries */
+  listSessionHealth(): Promise<SessionHealthEntry[]>;
+
+  /** Report issue: collect logs, system info, config and return a pre-filled GitHub issue URL */
+  reportIssue(): Promise<{ url: string }>;
+
+  /** Listen for timer coalescer tick events from the main process */
+  onTimerCoalesceTick(listener: (id: string) => void): () => void;
+
+  /** Register a timer slot in the main-process coalescer */
+  registerCoalescerSlot(config: { id: string; periodMs: number; critical?: boolean }): Promise<void>;
+
+  /** Unregister a timer slot from the main-process coalescer */
+  unregisterCoalescerSlot(id: string): Promise<void>;
+
+  /** Notify the coalescer whether the user is currently streaming (pauses non-critical slots) */
+  setCoalescerStreaming(streaming: boolean): Promise<void>;
+
+  /** List DVR recordings */
+  listDvrRecordings(): Promise<DvrRecordingEntry[]>;
+  /** Add a DVR recording */
+  addDvrRecording(entry: DvrRecordingEntry): Promise<void>;
+  /** Delete a DVR recording */
+  deleteDvrRecording(id: string): Promise<boolean>;
+  /** Get DVR recording path */
+  getDvrRecordingPath(id: string): Promise<string | null>;
+  /** Clean up old DVR entries */
+  cleanupDvrRecordings(maxEntries: number): Promise<number>;
+
+  // Global hotkey listeners (main → renderer)
+  onGlobalHotkeyOpenApp(listener: () => void): () => void;
+  onGlobalHotkeyReconnect(listener: () => void): () => void;
+  onGlobalHotkeyToggleMic(listener: () => void): () => void;
+  onGlobalHotkeyScreenshot(listener: () => void): () => void;
 }
 
 export interface ScreenshotSaveRequest {
@@ -1722,6 +1792,17 @@ export interface ScreenshotEntry {
   dataUrl: string;
 }
 
+export interface DvrRecordingEntry {
+  id: string;
+  gameName: string;
+  startedAt: number;
+  durationMs: number;
+  filePath: string;
+  fileSizeBytes: number;
+  codec: string;
+  resolution: string;
+}
+
 export interface RecordingEntry {
   id: string;
   fileName: string;
@@ -1731,6 +1812,28 @@ export interface RecordingEntry {
   durationMs: number;
   gameTitle?: string;
   thumbnailDataUrl?: string;
+}
+
+export interface SessionHealthEntry {
+  id: string;
+  gameTitle: string;
+  platformStore: string;
+  startedAt: number;
+  endedAt: number;
+  durationMs: number;
+  avgPingMs: number;
+  maxPingMs: number;
+  avgJitterMs: number;
+  maxJitterMs: number;
+  packetLossPercent: number;
+  codec: string;
+  resolution: string;
+  fps: number;
+  minFps: number;
+  maxFps: number;
+  resolutionChanges: number;
+  serverRegion: string;
+  gpuType: string;
 }
 
 export interface RecordingBeginRequest {

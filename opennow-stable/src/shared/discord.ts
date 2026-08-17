@@ -6,4 +6,7 @@ export interface DiscordActivityUpdate {
   appId?: string;
   queuePosition?: number;
   startTimestampMs?: number;
+  serverRegion?: string;
+  gpuType?: string;
+  largeImageKey?: string;
 }

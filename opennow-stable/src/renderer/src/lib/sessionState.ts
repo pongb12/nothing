@@ -13,6 +13,9 @@ const GFN_SESSION_LIMIT_EXCEEDED_CODE = 3237093643;
 const GFN_INSUFFICIENT_PLAYABILITY_CODE = 3237093718;
 const GFN_USER_STORAGE_NOT_AVAILABLE_CODE = 3237093721;
 const GFN_STORAGE_NOT_AVAILABLE_CODE = 3237093722;
+const GFN_NETWORK_ERROR_CODE = 3237093632;
+const GFN_REGION_UNAVAILABLE_CODE = 3237093650;
+const GFN_NATIVE_STREAMER_ERROR_CODE = 3237093680;
 
 export function isSessionReadyForConnect(status: number): boolean {
   return isSessionReadyForConnectStatus(status);
@@ -151,6 +154,48 @@ function toInsufficientPlayabilityState(
   };
 }
 
+export function isNetworkError(error: unknown): boolean {
+  if (error && typeof error === "object" && "gfnErrorCode" in error) {
+    const code = error.gfnErrorCode;
+    if (typeof code === "number") {
+      return code === GFN_NETWORK_ERROR_CODE;
+    }
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toUpperCase();
+    return msg.includes("NETWORK") || msg.includes("TIMEOUT") || msg.includes("ECONNREFUSED") || msg.includes("ENOTFOUND");
+  }
+  return false;
+}
+
+export function isNativeStreamerError(error: unknown): boolean {
+  if (error && typeof error === "object" && "gfnErrorCode" in error) {
+    const code = error.gfnErrorCode;
+    if (typeof code === "number") {
+      return code === GFN_NATIVE_STREAMER_ERROR_CODE;
+    }
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toUpperCase();
+    return msg.includes("NATIVE STREAMER") || msg.includes("GSTREAMER") || msg.includes("NATIVE_STREAMER_FALLBACK");
+  }
+  return false;
+}
+
+export function isRegionUnavailableError(error: unknown): boolean {
+  if (error && typeof error === "object" && "gfnErrorCode" in error) {
+    const code = error.gfnErrorCode;
+    if (typeof code === "number") {
+      return code === GFN_REGION_UNAVAILABLE_CODE;
+    }
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toUpperCase();
+    return msg.includes("REGION") && (msg.includes("UNAVAILABLE") || msg.includes("NO CAPACITY"));
+  }
+  return false;
+}
+
 export function toLaunchErrorState(
   t: TranslateFunction,
   error: unknown,
@@ -204,6 +249,39 @@ export function toLaunchErrorState(
       title: t("errors.duplicateSessionTitle"),
       description: t("errors.duplicateSessionDescription"),
       codeLabel: toCodeLabel(code),
+    };
+  }
+
+  if (isRegionUnavailableError(error) || combined.includes("REGION") && (combined.includes("UNAVAILABLE") || combined.includes("NO CAPACITY"))) {
+    return {
+      stage,
+      title: t("errors.regionUnavailableTitle"),
+      description: t("errors.regionUnavailableDescription"),
+      codeLabel: toCodeLabel(code),
+      action: "switch-region",
+      actionLabel: t("errors.regionUnavailableAction"),
+    };
+  }
+
+  if (isNativeStreamerError(error) || combined.includes("NATIVE STREAMER") || combined.includes("GSTREAMER")) {
+    return {
+      stage,
+      title: t("errors.nativeStreamerErrorTitle"),
+      description: t("errors.nativeStreamerErrorDescription"),
+      codeLabel: toCodeLabel(code),
+      action: "disable-native-streamer",
+      actionLabel: t("errors.nativeStreamerErrorAction"),
+    };
+  }
+
+  if (isNetworkError(error) || combined.includes("NETWORK") || combined.includes("TIMEOUT") || combined.includes("ECONNREFUSED")) {
+    return {
+      stage,
+      title: t("errors.networkErrorTitle"),
+      description: t("errors.networkErrorDescription"),
+      codeLabel: toCodeLabel(code),
+      action: "lower-resolution",
+      actionLabel: t("errors.networkErrorAction"),
     };
   }
 

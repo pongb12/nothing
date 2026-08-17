@@ -774,6 +774,24 @@ impl GstreamerPipeline {
             .map(|_| ())
             .map_err(|error| format!("Failed to stop GStreamer pipeline: {error:?}"))
     }
+
+    pub(crate) fn restart_video_decoder(&self) {
+        send_log(
+            &self.event_sender,
+            "warn",
+            "Restarting GStreamer video decoder pipeline after fatal stall.".to_owned(),
+        );
+        self.video_liveness.set_stats_overlay_visible(false);
+        let _ = self.pipeline.set_state(gst::State::Ready);
+        let _ = self.pipeline.set_state(gst::State::Playing);
+        self.video_liveness.set_stats_overlay_visible(true);
+        send_log(
+            &self.event_sender,
+            "info",
+            "GStreamer pipeline restarted after fatal video stall; decoder reconfiguration triggered."
+                .to_owned(),
+        );
+    }
 }
 
 fn nice_stream_from_ice_transport(

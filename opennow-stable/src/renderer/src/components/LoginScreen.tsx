@@ -232,6 +232,7 @@ export function LoginScreen({
         </div>
 
         <p className="login-footer">{t("app.tagline")}</p>
+        <p className="login-fork-notice">{t("app.forkNotice")}</p>
       </div>
     </div>
   );

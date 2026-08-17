@@ -1,12 +1,13 @@
 import { Client } from "discord-rpc";
-import type { DiscordActivityUpdate } from "@shared/discord";
+import type { DiscordActivityUpdate } from "../shared/discord";
+import { gameDiscordAssetKey } from "./discordPresence";
 
 /**
  * Discord Application ID for OpenNOW.
  * Register an application at https://discord.com/developers/applications
  * and paste its Client ID here.
  */
-const DISCORD_CLIENT_ID = "1479944467112001669";
+const DISCORD_CLIENT_ID = "1529493113243172937";
 
 let rpcClient: Client | null = null;
 let connected = false;
@@ -75,14 +76,26 @@ export function isDiscordRpcConnected(): boolean {
  * how long the user has been playing.
  */
 function activityState(activity: DiscordRpcActivity): string {
+  if (activity.kind === "streaming") {
+    return `Playing ${activity.gameName}`;
+  }
+
+  const parts: string[] = [];
   switch (activity.kind) {
     case "queued":
-      return activity.queuePosition ? `In queue (#${activity.queuePosition})` : "In queue";
+      parts.push(activity.queuePosition ? `In queue (#${activity.queuePosition})` : "In queue");
+      break;
     case "starting":
-      return "Starting stream";
-    case "streaming":
-      return "Streaming via OpenNow";
+      parts.push("Starting stream");
+      break;
   }
+  if (activity.serverRegion) {
+    parts.push(`Region: ${activity.serverRegion}`);
+  }
+  if (activity.gpuType) {
+    parts.push(activity.gpuType);
+  }
+  return parts.join(" | ");
 }
 
 export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
@@ -93,16 +106,19 @@ export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
   }
 
   try {
+    const largeImageKey = activity.largeImageKey ?? gameDiscordAssetKey(activity.gameName);
     const rpcActivity = {
-      details: activity.gameName,
+      details: "OpenNow \u2013 Customized by Pongb",
       state: activityState(activity),
       ...(activity.startTimestamp ? { startTimestamp: activity.startTimestamp } : {}),
+      largeImageKey,
+      largeImageText: activity.gameName,
       instance: false,
     };
     await rpcClient.setActivity({
       ...rpcActivity,
     });
-    lastActivity = pendingActivity;
+    lastActivity = { ...pendingActivity, largeImageKey };
     pendingActivity = null;
   } catch (err) {
     pendingActivity = null;

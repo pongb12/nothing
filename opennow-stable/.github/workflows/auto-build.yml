@@ -1,0 +1,169 @@
+name: Build and Package
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NODE_VERSION: "22"
+  RUST_VERSION: "1.85"
+
+jobs:
+  build-windows-x64:
+    name: Build Windows x64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: opennow-stable/package-lock.json
+
+      - name: Setup Rust ${{ env.RUST_VERSION }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install GStreamer
+        run: |
+          choco install gstreamer --version 1.24.0 -y --no-progress
+          choco install gstreamer-devel --version 1.24.0 -y --no-progress
+        shell: powershell
+
+      - name: npm install
+        working-directory: opennow-stable
+        run: npm install --legacy-peer-deps --no-audit
+
+      - name: TypeScript typecheck
+        working-directory: opennow-stable
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: opennow-stable
+        run: npm run lint
+
+      - name: Build Electron app
+        working-directory: opennow-stable
+        run: npm run build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build native streamer
+        working-directory: opennow-stable
+        run: npm run native:build
+
+      - name: Package (NSIS + portable)
+        working-directory: opennow-stable
+        run: npx electron-builder --win nsis portable --x64 --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenNOW-x64-${{ github.sha }}
+          path: opennow-stable/dist-release/*.exe
+          compression-level: 0
+
+  build-windows-arm64:
+    name: Build Windows arm64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: opennow-stable/package-lock.json
+
+      - name: Setup Rust ${{ env.RUST_VERSION }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-pc-windows-msvc
+
+      - name: npm install
+        working-directory: opennow-stable
+        run: npm install --legacy-peer-deps --no-audit
+
+      - name: Build Electron app (arm64)
+        working-directory: opennow-stable
+        run: npm run build
+
+      - name: Package arm64
+        working-directory: opennow-stable
+        run: npx electron-builder --win nsis portable --arm64 --publish never
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenNOW-arm64-${{ github.sha }}
+          path: opennow-stable/dist-release/*.exe
+          compression-level: 0
+
+  security-audit:
+    name: Security Audit
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: opennow-stable/package-lock.json
+
+      - name: Setup Rust ${{ env.RUST_VERSION }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: npm audit
+        working-directory: opennow-stable
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+
+      - name: cargo audit
+        working-directory: native
+        run: cargo install cargo-audit && cargo audit
+        continue-on-error: true
+
+  sbom:
+    name: Generate SBOM
+    runs-on: windows-2025
+    needs: [build-windows-x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Generate CycloneDX SBOM
+        run: |
+          npx @cyclonedx/bom --output opennow-sbom-${{ github.sha }}.json
+        working-directory: opennow-stable
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenNOW-SBOM-${{ github.sha }}
+          path: opennow-stable/opennow-sbom-*.json

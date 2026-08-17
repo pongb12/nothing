@@ -2,8 +2,6 @@ import { Loader2, Monitor, Cpu, Wifi, X, XCircle } from "lucide-react";
 import type { JSX, Ref } from "react";
 import {
   getPreferredSessionAdMediaUrl,
-  getSessionAdDurationMs,
-  getSessionAdGracePeriodSeconds,
   getSessionAdItems,
   getSessionAdMessage,
   isSessionAdsRequired,
@@ -36,6 +34,9 @@ export interface StreamLoadingProps {
   adPreviewRef?: Ref<QueueAdPreviewHandle>;
   onErrorAction?: () => void;
   onCancel: () => void;
+  reconnectAttempt?: number;
+  maxReconnectAttempts?: number;
+  onForceRestart?: () => void;
 }
 
 const steps = [
@@ -117,6 +118,9 @@ export function StreamLoading({
   adPreviewRef,
   onErrorAction,
   onCancel,
+  reconnectAttempt,
+  maxReconnectAttempts,
+  onForceRestart,
 }: StreamLoadingProps): JSX.Element {
   const { t } = useTranslation();
   const hasError = Boolean(error);
@@ -126,10 +130,8 @@ export function StreamLoading({
   const PlatformIcon = platformStore ? getStoreIconComponent(platformStore) : null;
   const adSummary = getAdSummary(t, adState);
   const cachedAdMediaUrl = activeAdMediaUrl ?? getPreferredSessionAdMediaUrl(activeAd);
-  const activeAdDurationMs = getSessionAdDurationMs(activeAd);
-  const activeAdDurationSeconds = activeAdDurationMs ? Math.round(activeAdDurationMs / 1000) : undefined;
-  const gracePeriodSeconds = getSessionAdGracePeriodSeconds(adState);
-
+  const showReconnect = !hasError && reconnectAttempt !== undefined && reconnectAttempt > 0 && maxReconnectAttempts !== undefined;
+  const reconnectPercent = showReconnect ? Math.min((reconnectAttempt / maxReconnectAttempts) * 100, 100) : 0;
   return (
     <div className={`sload${hasError ? " sload--error" : ""}`}>
       <div className="sload-backdrop" />
@@ -242,6 +244,26 @@ export function StreamLoading({
             <span>{hasError ? t("app.actions.close") : t("app.actions.cancel")}</span>
           </button>
         </div>
+
+        {showReconnect && (
+          <div className="sload-reconnect">
+            <div className="sload-reconnect-header">
+              <Loader2 size={14} className="sload-spin" />
+              <span>Reconnecting ({reconnectAttempt}/{maxReconnectAttempts})...</span>
+            </div>
+            <div className="sload-reconnect-bar">
+              <div
+                className="sload-reconnect-bar-fill"
+                style={{ width: `${reconnectPercent}%` }}
+              />
+            </div>
+            {onForceRestart && (
+              <button className="sload-reconnect-restart" onClick={onForceRestart}>
+                Force Restart
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

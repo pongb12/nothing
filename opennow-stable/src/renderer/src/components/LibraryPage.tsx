@@ -5,6 +5,7 @@ import { AnimatePresence, m } from "motion/react";
 import type { CatalogSortOption, GameInfo } from "@shared/gfn";
 import { getStoreDisplayName, getStoreIconComponent, normalizeStoreKey } from "./GameCard";
 import { GameCardListItem, useCatalogCardActionsRef } from "./GameCardListItem";
+import { VirtualizedGameGrid } from "./VirtualizedGameGrid";
 import type { PlaytimeData } from "../lib/gameCatalog";
 import { useTranslation } from "../i18n";
 import { formatCatalogLastPlayed } from "../utils/lastPlayedFormat";
@@ -1209,9 +1210,7 @@ export const LibraryPage = memo(function LibraryPage({
             </p>
           </div>
         ) : (
-          <div className="game-grid">
-            {libraryGridItems}
-          </div>
+          <VirtualizedGameGrid items={libraryGridItems} />
         )}
       </div>
     </div>

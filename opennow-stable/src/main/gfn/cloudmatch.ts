@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import dns from "node:dns";
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 
 import type {
@@ -54,7 +53,6 @@ const NETWORK_TEST_SESSION_TIMEOUT_MS = 8_000;
 const NETWORK_TEST_SESSION_CACHE_TTL_MS = 30 * 60 * 1000;
 
 const networkTestSessionCache = new Map<string, { sessionId: string; expiresAt: number }>();
-const require = createRequire(import.meta.url);
 
 interface CloudMatchServerInfoResponse {
   metaData?: Array<{

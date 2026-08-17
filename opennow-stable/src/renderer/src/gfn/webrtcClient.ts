@@ -3376,7 +3376,7 @@ export class GfnWebRtcClient {
           await this.requestPointerLockCompat(target, { unadjustedMovement: true });
           this.log("Auto pointer lock acquired (fallback)");
           return;
-        } catch (err2) {
+        } catch {
           this.log(`Auto pointer lock failed: ${String(err)}`);
         }
       }

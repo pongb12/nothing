@@ -655,7 +655,7 @@ export class AuthService {
     await writeFile(this.statePath, JSON.stringify(payload, null, 2), "utf8");
   }
 
-  private async ensureClientToken(tokens: AuthTokens, userId: string): Promise<AuthTokens> {
+  private async ensureClientToken(tokens: AuthTokens, _userId: string): Promise<AuthTokens> {
     const hasUsableClientToken =
       Boolean(tokens.clientToken) &&
       !isNearExpiry(tokens.clientTokenExpiresAt, CLIENT_TOKEN_REFRESH_WINDOW_MS);

@@ -1,111 +1,195 @@
-import type { VideoShaderSettings } from "@shared/gfn";
+import type { UpscaleMode, VideoShaderSettings } from "@shared/gfn";
 import { videoShaderHasVisibleEffect } from "@shared/gfn";
-
-/**
- * WebGL2 post-processing pipeline for the embedded WebRTC stream.
- *
- * Renders the decoded <video> frames into an overlay canvas with a single-pass
- * fragment shader providing contrast-adaptive sharpening (CAS-style), color
- * grading (brightness/contrast/saturation/vibrance), and optional film grain.
- *
- * The overlay reproduces `object-fit: contain` letterboxing so it can sit
- * directly on top of the video element. When the pipeline is inactive the
- * canvas is hidden and the raw video shows through unchanged.
- */
 
 const VERTEX_SHADER = `#version 300 es
 precision highp float;
 out vec2 vUv;
 void main() {
-  // Fullscreen triangle
   vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
   vUv = vec2(pos.x, 1.0 - pos.y);
   gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const FRAGMENT_SHADER = `#version 300 es
-precision highp float;
-
-uniform sampler2D uFrame;
-uniform vec2 uTexelSize;
-uniform float uSharpen;    // 0..1
-uniform float uSaturation; // 0..2 (1 = neutral)
-uniform float uContrast;   // 0.5..1.5 (1 = neutral)
-uniform float uBrightness; // 0.5..1.5 (1 = neutral)
-uniform float uVibrance;   // 0..1
-uniform float uGrain;      // 0..1
-uniform float uTime;       // seconds, for animated grain
-
-in vec2 vUv;
-out vec4 outColor;
-
-float luma(vec3 c) {
-  return dot(c, vec3(0.2126, 0.7152, 0.0722));
-}
-
-// Cheap hash for film grain
-float hash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-
-// Contrast-adaptive sharpening (simplified AMD FidelityFX CAS).
-vec3 casSharpen(vec2 uv, vec3 center, float amount) {
-  vec3 n = texture(uFrame, uv + vec2(0.0, -uTexelSize.y)).rgb;
-  vec3 s = texture(uFrame, uv + vec2(0.0,  uTexelSize.y)).rgb;
-  vec3 w = texture(uFrame, uv + vec2(-uTexelSize.x, 0.0)).rgb;
-  vec3 e = texture(uFrame, uv + vec2( uTexelSize.x, 0.0)).rgb;
-
-  vec3 mn = min(center, min(min(n, s), min(w, e)));
-  vec3 mx = max(center, max(max(n, s), max(w, e)));
-
-  // Adaptive weight: sharpen less where local contrast is already high
-  vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0);
-  amp = sqrt(amp);
-
-  float peak = mix(-0.125, -0.2, amount);
-  vec3 weight = amp * peak;
-
-  vec3 result = (center + (n + s + w + e) * weight) / (1.0 + 4.0 * weight);
-  return clamp(result, mn, mx);
-}
-
-void main() {
-  vec3 color = texture(uFrame, vUv).rgb;
-
-  if (uSharpen > 0.001) {
-    color = casSharpen(vUv, color, uSharpen);
-  }
-
-  // Brightness (linear gain)
+function colorGradingFooter(): string {
+  return `
+  // Brightness
   color *= uBrightness;
-
-  // Contrast around mid-gray
+  // Contrast
   color = (color - 0.5) * uContrast + 0.5;
-
   // Saturation
-  float l = luma(color);
+  float l = dot(color, vec3(0.2126, 0.7152, 0.0722));
   color = mix(vec3(l), color, uSaturation);
-
-  // Vibrance: boost saturation more on muted colors, protect skin-ish tones
+  // Vibrance
   if (uVibrance > 0.001) {
     float maxC = max(color.r, max(color.g, color.b));
     float minC = min(color.r, min(color.g, color.b));
     float sat = maxC - minC;
     float boost = uVibrance * (1.0 - sat);
-    color = mix(vec3(luma(color)), color, 1.0 + boost);
+    color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + boost);
   }
-
-  // Animated film grain
+  // Film grain
   if (uGrain > 0.001) {
-    float g = hash(gl_FragCoord.xy + fract(uTime) * 1024.0) - 0.5;
-    // Scale grain by luminance so shadows don't get crushed to noise
-    color += g * uGrain * 0.12 * (0.3 + 0.7 * luma(color));
+    vec3 p3 = fract(vec3(gl_FragCoord.xy, fract(uTime) * 1024.0) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    float g = fract((p3.x + p3.y) * p3.z) - 0.5;
+    float lum = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color += g * uGrain * 0.12 * (0.3 + 0.7 * lum);
+  }
+  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+`;
+}
+
+function upscaleShaderSource(mode: UpscaleMode): string {
+  const header = `#version 300 es
+precision highp float;
+uniform sampler2D uFrame;
+uniform vec2 uTexelSize;
+uniform float uSharpen;
+uniform float uSaturation;
+uniform float uContrast;
+uniform float uBrightness;
+uniform float uVibrance;
+uniform float uGrain;
+uniform float uTime;
+in vec2 vUv;
+out vec4 outColor;
+`;
+
+  if (mode === "native") {
+    return header + `
+void main() {
+  vec3 color = texture(uFrame, vUv).rgb;
+  // Contrast-adaptive sharpening
+  if (uSharpen > 0.001) {
+    vec3 n = texture(uFrame, vUv + vec2(0.0, -uTexelSize.y)).rgb;
+    vec3 s = texture(uFrame, vUv + vec2(0.0,  uTexelSize.y)).rgb;
+    vec3 w = texture(uFrame, vUv + vec2(-uTexelSize.x, 0.0)).rgb;
+    vec3 e = texture(uFrame, vUv + vec2( uTexelSize.x, 0.0)).rgb;
+    vec3 mn = min(color, min(min(n, s), min(w, e)));
+    vec3 mx = max(color, max(max(n, s), max(w, e)));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
+    float peak = mix(-0.125, -0.2, uSharpen);
+    color = clamp((color + (n + s + w + e) * (amp * peak)) / (1.0 + 4.0 * (amp * peak)), mn, mx);
+  }
+  ${colorGradingFooter()}
+}`;
   }
 
-  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  if (mode === "fsr") {
+    return header + `
+// FSR 1.0 EASU (Edge Adaptive Spatial Upsampling)
+vec3 fsrEasu(vec2 uv, vec2 texel) {
+  vec2 pp = uv - texel * 0.5;
+  vec2 p0 = floor(pp / texel) * texel;
+  vec2 f = (pp - p0) / texel;
+  vec2 t = (pp + texel) / texel;
+  vec2 p1 = p0 + texel;
+
+  vec4 a = texture(uFrame, p0 + vec2(-texel.x, -texel.y));
+  vec4 b = texture(uFrame, p0 + vec2(0.0, -texel.y));
+  vec4 c = texture(uFrame, p0 + vec2(texel.x, -texel.y));
+  vec4 d = texture(uFrame, p0 + vec2(-texel.x, 0.0));
+  vec4 e = texture(uFrame, p0);
+  vec4 f_T = texture(uFrame, p0 + vec2(texel.x, 0.0));
+  vec4 g = texture(uFrame, p0 + vec2(-texel.x, texel.y));
+  vec4 h = texture(uFrame, p0 + vec2(0.0, texel.y));
+  vec4 i = texture(uFrame, p1);
+
+  vec2 dir = vec2(
+    d.x - b.x + 2.0 * (d.y - b.y) + d.z - b.z + 2.0 * (d.w - b.w) + (f_T.x - h.x) + 2.0 * (f_T.y - h.y) + (f_T.z - h.z) + 2.0 * (f_T.w - h.w),
+    b.x - f_T.x + 2.0 * (b.y - f_T.y) + b.z - f_T.z + 2.0 * (b.w - f_T.w) + (h.x - d.x) + 2.0 * (h.y - d.y) + (h.z - d.z) + 2.0 * (h.w - d.w)
+  );
+
+  float len2 = dot(dir, dir);
+  if (len2 > 0.0) {
+    dir /= sqrt(len2);
+  }
+
+  vec2 dirPixel = dir * texel;
+  vec2 uvN = uv - dirPixel;
+  vec2 uvS = uv + dirPixel;
+
+  float wN = 1.0 - abs(f.x - 0.5) * 2.0;
+  float wS = 1.0 - abs(f.y - 0.5) * 2.0;
+  wN = wN * wN * wN;
+  wS = wS * wS * wS;
+
+  vec3 cN = textureLod(uFrame, uvN, 0.0).rgb;
+  vec3 cS = textureLod(uFrame, uvS, 0.0).rgb;
+
+  return (cN * wN + cS * wS) / (wN + wS + 1e-6);
+}
+
+void main() {
+  vec3 color = fsrEasu(vUv, uTexelSize);
+
+  // CAS sharpen after FSR upscale
+  if (uSharpen > 0.001) {
+    vec3 n = texture(uFrame, vUv + vec2(0.0, -uTexelSize.y)).rgb;
+    vec3 s = texture(uFrame, vUv + vec2(0.0,  uTexelSize.y)).rgb;
+    vec3 w = texture(uFrame, vUv + vec2(-uTexelSize.x, 0.0)).rgb;
+    vec3 e = texture(uFrame, vUv + vec2( uTexelSize.x, 0.0)).rgb;
+    vec3 mn = min(color, min(min(n, s), min(w, e)));
+    vec3 mx = max(color, max(max(n, s), max(w, e)));
+    vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-5)), 0.0, 1.0));
+    float peak = mix(-0.125, -0.2, uSharpen);
+    color = clamp((color + (n + s + w + e) * (amp * peak)) / (1.0 + 4.0 * (amp * peak)), mn, mx);
+  }
+  ${colorGradingFooter()}
 }`;
+  }
+
+  if (mode === "anime4k") {
+    return header + `
+// Anime4K luma-aware upscaling with denoising
+vec3 anime4kUpscale(vec2 uv, vec2 texel) {
+  vec2 px = uv;
+  vec2 off = texel;
+
+  vec3 c = textureLod(uFrame, px, 0.0).rgb;
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+
+  vec3 n = textureLod(uFrame, px + vec2(0.0, -off.y), 0.0).rgb;
+  vec3 s = textureLod(uFrame, px + vec2(0.0,  off.y), 0.0).rgb;
+  vec3 w = textureLod(uFrame, px + vec2(-off.x, 0.0), 0.0).rgb;
+  vec3 e = textureLod(uFrame, px + vec2( off.x, 0.0), 0.0).rgb;
+
+  float lN = dot(n, vec3(0.2126, 0.7152, 0.0722));
+  float lS = dot(s, vec3(0.2126, 0.7152, 0.0722));
+  float lW = dot(w, vec3(0.2126, 0.7152, 0.0722));
+  float lE = dot(e, vec3(0.2126, 0.7152, 0.0722));
+
+  float minL = min(min(luma, min(lN, lS)), min(lW, lE));
+  float maxL = max(max(luma, max(lN, lS)), max(lW, lE));
+  float range = maxL - minL;
+
+  float minC = min(min(c, min(n, s)), min(w, e));
+  float maxC = max(max(c, max(n, s)), max(w, e));
+  vec3 diff = maxC - minC;
+
+  // Soft denoise: blend with neighbors in flat areas
+  float blend = clamp(1.0 - range * 4.0, 0.0, 1.0);
+  vec3 denoised = mix(c, (n + s + w + e) * 0.25, blend * 0.3);
+
+  // Luma-aware sharpening: sharpen edges, protect flat regions
+  float sharp = 1.0 + uSharpen * 0.3 * range;
+  vec3 result = denoised + (denoised * 2.0 - n - s - w - e) * 0.125 * (sharp - 1.0);
+
+  return result;
+}
+
+void main() {
+  vec3 color = anime4kUpscale(vUv, uTexelSize);
+  ${colorGradingFooter()}
+}`;
+  }
+
+  return header + `
+void main() {
+  vec3 color = texture(uFrame, vUv).rgb;
+  ${colorGradingFooter()}
+}`;
+}
 
 interface ShaderUniforms {
   frame: WebGLUniformLocation | null;
@@ -128,6 +212,7 @@ export class VideoShaderPipeline {
   private resizeObserver: ResizeObserver | null = null;
 
   private settings: VideoShaderSettings;
+  private currentMode: UpscaleMode;
   private active = false;
   private disposed = false;
   private contextFailed = false;
@@ -141,13 +226,13 @@ export class VideoShaderPipeline {
     initialSettings: VideoShaderSettings,
   ) {
     this.settings = { ...initialSettings };
+    this.currentMode = initialSettings.upscaleMode || "native";
     this.canvas = document.createElement("canvas");
     this.canvas.className = "sv-shader-canvas";
     this.canvas.style.position = "absolute";
     this.canvas.style.inset = "0";
     this.canvas.style.width = "100%";
     this.canvas.style.height = "100%";
-    // Above the video (z-index 1) but below the cursor overlay (z-index 200)
     this.canvas.style.zIndex = "5";
     this.canvas.style.pointerEvents = "none";
     this.canvas.style.display = "none";
@@ -161,7 +246,6 @@ export class VideoShaderPipeline {
     this.applyActivation();
   }
 
-  /** The overlay canvas, exposed for screenshot/recording composition. */
   public getCanvas(): HTMLCanvasElement | null {
     return this.active && this.hasRenderedFrame ? this.canvas : null;
   }
@@ -171,7 +255,12 @@ export class VideoShaderPipeline {
   }
 
   public updateSettings(settings: VideoShaderSettings): void {
+    const prevMode = this.currentMode;
     this.settings = { ...settings };
+    this.currentMode = settings.upscaleMode || "native";
+    if (prevMode !== this.currentMode && this.gl && this.program) {
+      this.recompileShader();
+    }
     this.applyActivation();
   }
 
@@ -189,6 +278,64 @@ export class VideoShaderPipeline {
     this.program = null;
     this.texture = null;
     this.canvas.remove();
+  }
+
+  private recompileShader(): void {
+    if (!this.gl || !this.program) return;
+    const gl = this.gl;
+    gl.deleteProgram(this.program);
+    this.program = null;
+    this.uniforms = null;
+
+    const fsSource = upscaleShaderSource(this.currentMode);
+    const compile = (type: number, source: string): WebGLShader | null => {
+      const shader = gl.createShader(type);
+      if (!shader) return null;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        console.error("[VideoShader] Shader compile failed:", gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    };
+
+    const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+    if (!vs || !fs) {
+      this.contextFailed = true;
+      return;
+    }
+
+    const program = gl.createProgram();
+    if (!program) { this.contextFailed = true; return; }
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.error("[VideoShader] Program link failed:", gl.getProgramInfoLog(program));
+      gl.deleteProgram(program);
+      this.contextFailed = true;
+      return;
+    }
+
+    gl.useProgram(program);
+    this.uniforms = {
+      frame: gl.getUniformLocation(program, "uFrame"),
+      texelSize: gl.getUniformLocation(program, "uTexelSize"),
+      sharpen: gl.getUniformLocation(program, "uSharpen"),
+      saturation: gl.getUniformLocation(program, "uSaturation"),
+      contrast: gl.getUniformLocation(program, "uContrast"),
+      brightness: gl.getUniformLocation(program, "uBrightness"),
+      vibrance: gl.getUniformLocation(program, "uVibrance"),
+      grain: gl.getUniformLocation(program, "uGrain"),
+      time: gl.getUniformLocation(program, "uTime"),
+    };
+    gl.uniform1i(this.uniforms.frame, 0);
+    this.program = program;
   }
 
   private applyActivation(): void {
@@ -227,6 +374,7 @@ export class VideoShaderPipeline {
       return false;
     }
 
+    const fsSource = upscaleShaderSource(this.currentMode);
     const compile = (type: number, source: string): WebGLShader | null => {
       const shader = gl.createShader(type);
       if (!shader) return null;
@@ -241,17 +389,14 @@ export class VideoShaderPipeline {
     };
 
     const vs = compile(gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+    const fs = compile(gl.FRAGMENT_SHADER, fsSource);
     if (!vs || !fs) {
       this.contextFailed = true;
       return false;
     }
 
     const program = gl.createProgram();
-    if (!program) {
-      this.contextFailed = true;
-      return false;
-    }
+    if (!program) { this.contextFailed = true; return false; }
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
@@ -364,14 +509,12 @@ export class VideoShaderPipeline {
     try {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
     } catch {
-      // Frame not ready or cross-origin issue; skip this frame
       return;
     }
 
     const canvasWidth = this.canvas.width;
     const canvasHeight = this.canvas.height;
 
-    // Reproduce object-fit: contain letterboxing
     const scale = Math.min(canvasWidth / videoWidth, canvasHeight / videoHeight);
     const drawWidth = Math.round(videoWidth * scale);
     const drawHeight = Math.round(videoHeight * scale);

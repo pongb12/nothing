@@ -3,6 +3,7 @@
     "name": "OpenNOW",
     "tagline": "Trình khách chơi game đám mây mã nguồn mở",
     "description": "Chơi game đám mây, mã nguồn mở.",
+    "forkNotice": "Đây là bản fork không chính thức của OpenNow được phát triển bởi pongb12 với các tính năng riêng, bổ sung, cải tiến cho OpenNow và bản địa hóa tiếng Việt. Hỗ trợ chính cho Windows.",
     "actions": {
       "add": "Thêm",
       "back": "Quay lại",
@@ -351,7 +352,7 @@
       "collapse": "Ẩn thống kê chi tiết",
       "live": "Trực tiếp",
       "sync": "Đồng bộ",
-      "rtt": "RTT",
+      "rtt": "Độ trễ khứ hồi",
       "bitrateShort": "Bit",
       "bitratePerformance": "Tốc độ bit nhận thực tế so với mục tiêu đã thương lượng",
       "showAdvanced": "Chẩn đoán nâng cao",
@@ -446,6 +447,13 @@
       "about": "Giới thiệu",
       "thanks": "Cảm ơn"
     },
+    "navGroups": {
+      "account": "Tài khoản",
+      "streaming": "Phát trực tuyến",
+      "controls": "Điều khiển",
+      "app": "Ứng dụng",
+      "streamHealth": "Trạng thái Luồng phát"
+    },
     "region": {
       "title": "Khu vực",
       "autoBest": "Tự động (Tốt nhất)",
@@ -532,8 +540,8 @@
       "title": "Video",
       "aspectRatio": "Tỷ lệ khung hình",
       "resolution": "Độ phân giải",
-      "fps": "FPS",
-      "codec": "Codec",
+      "fps": "Khung hình/giây",
+      "codec": "Bộ giải mã",
       "decoder": "Bộ giải mã",
       "encoder": "Bộ mã hóa",
       "colorDepth": "Độ sâu màu",
@@ -695,6 +703,12 @@
       "escapeExitsFullscreenHint": "Khi bật, nhấn Escape sẽ thoát toàn màn hình. Khi tắt (mặc định), Escape được chuyển tiếp đến trò chơi khi chuột đang ở chế độ khóa con trỏ.",
       "discordRichPresence": "Discord Rich Presence",
       "discordRichPresenceHint": "Hiện trò chơi bạn đang phát trực tuyến dưới dạng hoạt động Discord, bao gồm thời gian đã chơi.",
+      "enableGameMode": "Chế độ Chơi Game Windows",
+      "enableGameModeHint": "Bật Chế độ Chơi Game Windows khi đang phát trực tuyến để giảm hoạt động nền và cải thiện độ trễ.",
+      "disableFullscreenOptimizations": "Tắt Tối ưu hóa Toàn màn hình",
+      "disableFullscreenOptimizationsHint": "Áp dụng cờ --disable-fullscreen-optimizations để cải thiện hành vi alt-tab trên Windows 11.",
+      "fullscreenMonitor": "Màn hình Toàn màn hình",
+      "fullscreenMonitorHint": "Chọn màn hình để sử dụng cho hiển thị toàn màn hình. Mặc định là màn hình hiện tại.",
       "posterSize": "Kích thước Poster",
       "posterSizeHint": "Điều chỉnh poster trò chơi theo thời gian thực trong thư viện.",
       "showSessionTimeRemainingInStatsOverlay": "Thời gian Phiên trong Lớp phủ Thống kê",
@@ -727,6 +741,9 @@
       "exportLogs": "Xuất Nhật ký",
       "exportLogsHint": "Tải xuống nhật ký gỡ lỗi với dữ liệu nhạy cảm bị ẩn để bảo vệ quyền riêng tư",
       "exportLogsFailed": "Xuất nhật ký thất bại. Vui lòng thử lại.",
+      "reportIssue": "Báo cáo Vấn đề",
+      "reportIssueHint": "Mở một GitHub issue đã được điền sẵn với thông tin gỡ lỗi ẩn danh.",
+      "reportIssueFailed": "Không thể tạo báo cáo sự cố. Vui lòng thử lại.",
       "deleteCache": "Xóa Bộ nhớ đệm",
       "deleteCacheHint": "Xóa tất cả dữ liệu trò chơi, hình ảnh và siêu dữ liệu đã lưu trong bộ nhớ đệm",
       "deleteCacheConfirm": "Bạn có chắc muốn xóa tất cả dữ liệu đã lưu trong bộ nhớ đệm? Điều này sẽ xóa tất cả siêu dữ liệu trò chơi, hình ảnh và thông tin thư viện.",
@@ -777,7 +794,15 @@
       "framePacing": "Điều chỉnh Khung hình",
       "lowestLatency": "Độ trễ Thấp nhất",
       "smoothGsync": "G-Sync Mượt mà",
-      "framePacingHint": "Độ trễ Thấp nhất tránh điều chỉnh G-Sync và tốt nhất cho cảm giác chuột. G-Sync Mượt mà có thể giảm xé hình, nhưng có thể giới hạn kết xuất ở tần số làm tươi màn hình."
+      "framePacingHint": "Độ trễ Thấp nhất tránh điều chỉnh G-Sync và tốt nhất cho cảm giác chuột. G-Sync Mượt mà có thể giảm xé hình, nhưng có thể giới hạn kết xuất ở tần số làm tươi màn hình.",
+      "nativeBackendAuto": "Dùng đường dẫn gốc mặc định cho phiên",
+      "nativeBackendD3d12": "Dùng bộ giải mã và kết xuất D3D12",
+      "nativeBackendD3d11": "Dùng bộ giải mã và kết xuất D3D11",
+      "runtimeBundledUsed": "Đang dùng Môi trường Đi kèm",
+      "runtimeBundledFound": "Đã tìm thấy Môi trường Đi kèm",
+      "runtimeSystem": "Môi trường Hệ thống",
+      "runtimeMissing": "Thiếu Môi trường",
+      "runtimeUnknown": "Môi trường Không xác định"
     },
     "thanks": {
       "title": "Cảm ơn đã giúp OpenNOW phát triển",
@@ -795,7 +820,22 @@
       "loadingContributors": "Đang tải người đóng góp từ GitHub...",
       "loadingSupporters": "Đang tải người ủng hộ từ GitHub Sponsors...",
       "noContributors": "Không thể hiện người đóng góp nào ngay bây giờ.",
-      "noSupporters": "Không thể hiện người ủng hộ nào ngay bây giờ."
+      "noSupporters": "Không thể hiện người ủng hộ nào ngay bây giờ.",
+      "unofficialEditor": "Người chỉnh sửa Không chính thức",
+      "communityLoadError": "Không thể tải lời cảm ơn cộng đồng ngay bây giờ."
+    },
+    "streamHealth": {
+      "title": "Lịch sử Sức khỏe Luồng phát",
+      "subtitle": "Chỉ số mạng và chất lượng luồng phát theo từng phiên",
+      "loading": "Đang tải dữ liệu phiên...",
+      "loadFailed": "Không tải được dữ liệu sức khỏe phiên.",
+      "empty": "Chưa có lịch sử phiên. Hoàn thành một phiên phát trực tuyến để xem dữ liệu sức khỏe tại đây.",
+      "duration": "Thời lượng",
+      "ping": "Ping",
+      "maxValue": "tối đa {{value}}",
+      "jitter": "Jitter",
+      "loss": "Mất gói",
+      "resolutionChanges": "Thay đổi độ phân giải"
     }
   },
   "navbar": {
@@ -835,7 +875,7 @@
       "storageRegion": "Khu vực Bộ nhớ",
       "storageRegionCode": "Mã Khu vực Bộ nhớ",
       "serverRegionVpc": "Khu vực Máy chủ (VPC)",
-      "notAvailable": "N/A"
+      "notAvailable": "Không có"
     }
   },
   "games": {
@@ -870,7 +910,19 @@
     "sessionResumeFailedDescription": "Kết nối đến phiên đang chạy đã mất và tiếp tục thất bại.",
     "queueAdPlayTimeout": "Hết thời gian phát quảng cáo",
     "queueAdVideoStuck": "Video quảng cáo bị kẹt",
-    "queueAdUrlLoad": "Lỗi tải url"
+    "queueAdUrlLoad": "Lỗi tải url",
+    "regionUnavailableTitle": "Khu vực Không khả dụng",
+    "regionUnavailableDescription": "Khu vực máy chủ được chọn hiện không có dung lượng khả dụng. Hãy thử chuyển sang khu vực khác hoặc thử lại sau.",
+    "regionUnavailableAction": "Chuyển Khu vực",
+    "nativeStreamerErrorTitle": "Lỗi Bộ phát Gốc",
+    "nativeStreamerErrorDescription": "Trình nền phát gốc đã gặp lỗi. Hãy thử tắt bộ phát gốc trong cài đặt và khởi chạy lại.",
+    "nativeStreamerErrorAction": "Tắt Bộ phát Gốc",
+    "networkErrorTitle": "Sự cố Kết nối Mạng",
+    "networkErrorDescription": "Đã xảy ra lỗi mạng khi kết nối đến máy chủ GeForce NOW. Hãy thử giảm độ phân giải hoặc bitrate luồng phát, hoặc kiểm tra kết nối internet của bạn.",
+    "networkErrorAction": "Giảm Độ phân giải"
+  },
+  "commandPalette": {
+    "noMatchingSections": "Không có mục nào khớp"
   },
   "releaseHighlights": {
     "kicker": "Có gì mới",

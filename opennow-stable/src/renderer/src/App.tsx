@@ -36,7 +36,6 @@ import {
   DEFAULT_VIDEO_SHADER_SETTINGS,
   getDefaultStreamPreferences,
   isGameInLibrary,
-  isSessionAdsRequired,
   resolveEntitledStreamProfile,
   SAFE_FALLBACK_STREAM_PROFILE,
 } from "@shared/gfn";
@@ -47,6 +46,7 @@ import { useElapsedSeconds } from "./utils/useElapsedSeconds";
 import { useQueueAdRuntime } from "./hooks/useQueueAdRuntime";
 import { usePlaytime } from "./utils/usePlaytime";
 import { createStreamDiagnosticsStore } from "./utils/streamDiagnosticsStore";
+import { StreamHealthAggregator } from "./utils/streamHealthAggregator";
 import type {
   LaunchErrorState,
   LocalSessionTimerWarningState,
@@ -386,6 +386,7 @@ const DEFAULT_SHORTCUTS = {
   shortcutToggleMicrophone: "Ctrl+Shift+M",
   shortcutScreenshot: "F11",
   shortcutToggleRecording: "F12",
+  shortcutToggleHud: "F4",
 } as const;
 
 
@@ -520,6 +521,7 @@ export function App(): JSX.Element {
     shortcutToggleMicrophone: DEFAULT_SHORTCUTS.shortcutToggleMicrophone,
     shortcutScreenshot: DEFAULT_SHORTCUTS.shortcutScreenshot,
     shortcutToggleRecording: DEFAULT_SHORTCUTS.shortcutToggleRecording,
+    shortcutToggleHud: DEFAULT_SHORTCUTS.shortcutToggleHud,
     microphoneMode: "disabled",
     microphoneDeviceId: "",
     hideStreamButtons: false,
@@ -544,10 +546,19 @@ export function App(): JSX.Element {
     enablePersistingInGameSettings: false,
     enableL4S: false,
     enableCloudGsync: false,
+    nativeTransitionDiagnostics: undefined,
     discordRichPresence: false,
     autoCheckForUpdates: true,
+    allowEscapeToExitFullscreen: false,
     lastSeenReleaseHighlightsVersion: "",
     videoShader: { ...DEFAULT_VIDEO_SHADER_SETTINGS },
+    upscaleMode: "native",
+    wasapiExclusive: "disabled",
+    controllerMappingProfile: "",
+    dvrBufferSeconds: 0,
+    enableGameMode: false,
+    disableFullscreenOptimizations: false,
+    fullscreenMonitorId: "",
   });
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [releaseHighlightsPayload, setReleaseHighlightsPayload] = useState<ReleaseHighlightsPayload | null>(null);
@@ -583,7 +594,8 @@ export function App(): JSX.Element {
   const [removeAccountConfirmOpen, setRemoveAccountConfirmOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [launchError, setLaunchError] = useState<LaunchErrorState | null>(null);
-  const [settingsFocusSection, setSettingsFocusSection] = useState<"account" | undefined>();
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const [settingsFocusSection, setSettingsFocusSection] = useState<"account" | "stream" | "native-streamer" | "game" | "audio" | "input" | "interface" | "about" | "thanks" | "stream-health" | undefined>();
   const [pendingDirectLaunchRequest, setPendingDirectLaunchRequest] = useState<DirectLaunchRequest | null>(null);
   // Argument-driven launches always use the console (big picture) experience for this run,
   // without persisting the user's Controller Mode setting.
@@ -632,6 +644,7 @@ export function App(): JSX.Element {
   const nativeStreamingRef = useRef(false);
   const handleStreamShortcutActionRef = useRef<((action: NativeStreamerShortcutAction) => void) | null>(null);
   const streamingGameRef = useRef<GameInfo | null>(null);
+  const healthAggregatorRef = useRef<StreamHealthAggregator | null>(null);
 
   useEffect(() => {
     streamingGameRef.current = streamingGame;
@@ -668,7 +681,7 @@ export function App(): JSX.Element {
   }, []);
 
   const [streamVolume, setStreamVolume] = useState(1);
-  const [streamMicLevel, setStreamMicLevel] = useState(1);
+  const [streamMicLevel, _setStreamMicLevel] = useState(1);
   // Refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -692,11 +705,15 @@ export function App(): JSX.Element {
   }, [streamVolume]);
   const sessionRef = useRef<SessionInfo | null>(null);
   const hasInitializedRef = useRef(false);
-  const regionsRequestRef = useRef(0);
   const launchInFlightRef = useRef(false);
   const directLaunchAttemptIdRef = useRef<string | null>(null);
   const handledDirectLaunchIdsRef = useRef<Set<string>>(new Set());
   const runtimeSnapshotRef = useRef<RuntimeSnapshot | null>(loadRuntimeSnapshot());
+  const globalHotkeyHandlersRef = useRef({
+    stopStream: () => {},
+    toggleMic: () => {},
+    screenshot: () => {},
+  });
   /** Joins concurrent claim/resume calls for the same Cloud session id (single CloudMatch RESUME + signaling). */
   const claimResumePromisesRef = useRef<Map<string, Promise<void>>>(new Map());
   const launchAbortRef = useRef(false);
@@ -868,6 +885,8 @@ export function App(): JSX.Element {
         settings.controllerMode || settings.launchInConsoleMode || directLaunchConsoleMode
           ? "gamepadFriendly"
           : "default",
+      upscaleMode: settings.upscaleMode,
+      wasapiExclusive: settings.wasapiExclusive,
     };
   }, [
     settings.codec,
@@ -885,6 +904,8 @@ export function App(): JSX.Element {
     settings.nativeTransitionDiagnostics,
     settings.resolution,
     settings.streamClientMode,
+    settings.upscaleMode,
+    settings.wasapiExclusive,
     subscriptionInfo?.entitledResolutions,
   ]);
 
@@ -1372,7 +1393,8 @@ export function App(): JSX.Element {
     const toggleMicrophone = parseWithFallback(settings.shortcutToggleMicrophone, DEFAULT_SHORTCUTS.shortcutToggleMicrophone);
     const screenshot = parseWithFallback(settings.shortcutScreenshot, DEFAULT_SHORTCUTS.shortcutScreenshot);
     const recording = parseWithFallback(settings.shortcutToggleRecording, DEFAULT_SHORTCUTS.shortcutToggleRecording);
-    return { toggleStats, togglePointerLock, toggleFullscreen, stopStream, toggleAntiAfk, toggleMicrophone, screenshot, recording };
+    const toggleHud = parseWithFallback(settings.shortcutToggleHud, DEFAULT_SHORTCUTS.shortcutToggleHud);
+    return { toggleStats, togglePointerLock, toggleFullscreen, stopStream, toggleAntiAfk, toggleMicrophone, screenshot, recording, toggleHud };
   }, [
     settings.shortcutToggleStats,
     settings.shortcutTogglePointerLock,
@@ -1382,6 +1404,7 @@ export function App(): JSX.Element {
     settings.shortcutToggleMicrophone,
     settings.shortcutScreenshot,
     settings.shortcutToggleRecording,
+    settings.shortcutToggleHud,
   ]);
 
   const nativeStreamerShortcuts = useMemo(() => ({
@@ -1393,6 +1416,7 @@ export function App(): JSX.Element {
     toggleMicrophone: shortcuts.toggleMicrophone.canonical,
     screenshot: "",
     toggleRecording: "",
+    toggleHud: shortcuts.toggleHud.canonical,
   }), [shortcuts]);
 
   const buildSignalingConnectRequest = useCallback((activeSession: SessionInfo): SignalingConnectRequest => {
@@ -1553,6 +1577,36 @@ export function App(): JSX.Element {
     });
     return () => unsubscribe();
   }, [toggleSessionFullscreen]);
+
+  // Global hotkey: Ctrl+Shift+O — focus app window (handled in main process)
+  useEffect(() => {
+    const unsubscribe = window.openNow.onGlobalHotkeyOpenApp(() => {});
+    return () => unsubscribe();
+  }, []);
+
+  // Global hotkey: Ctrl+Shift+R — reconnect: stop current session
+  useEffect(() => {
+    const unsubscribe = window.openNow.onGlobalHotkeyReconnect(() => {
+      globalHotkeyHandlersRef.current.stopStream();
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Global hotkey: Ctrl+Shift+M — toggle microphone
+  useEffect(() => {
+    const unsubscribe = window.openNow.onGlobalHotkeyToggleMic(() => {
+      globalHotkeyHandlersRef.current.toggleMic();
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Global hotkey: Ctrl+Shift+S — take screenshot
+  useEffect(() => {
+    const unsubscribe = window.openNow.onGlobalHotkeyScreenshot(() => {
+      globalHotkeyHandlersRef.current.screenshot();
+    });
+    return () => unsubscribe();
+  }, []);
 
   const autoFullscreenRequestedRef = useRef(false);
 
@@ -1799,13 +1853,6 @@ export function App(): JSX.Element {
   const handleMouseSensitivityChange = useCallback((value: number) => {
     void updateSetting("mouseSensitivity", value);
   }, [updateSetting]);
-
-  const handleToggleFavoriteGame = useCallback((gameId: string): void => {
-    const favorites = settings.favoriteGameIds;
-    const exists = favorites.includes(gameId);
-    const next = exists ? favorites.filter((id) => id !== gameId) : [...favorites, gameId];
-    void updateSetting("favoriteGameIds", next);
-  }, [settings.favoriteGameIds, updateSetting]);
 
   const handleMouseAccelerationChange = useCallback((value: number) => {
     void updateSetting("mouseAcceleration", value);
@@ -2078,7 +2125,7 @@ export function App(): JSX.Element {
               setVariantByGameId(parsed as Record<string, string>);
             }
           }
-        } catch (e) {
+        } catch {
           // ignore parse/storage errors
         }
 
@@ -2581,7 +2628,7 @@ export function App(): JSX.Element {
       const next = { ...prev, [gameId]: variantId };
       try {
         localStorage.setItem(VARIANT_SELECTION_LOCALSTORAGE_KEY, JSON.stringify(next));
-      } catch (e) {
+      } catch {
         // ignore storage errors
       }
       return next;
@@ -2763,11 +2810,128 @@ export function App(): JSX.Element {
     await resumePromiseHolder.promise;
   }, [applyClaimedSessionAndConnect, authSession, buildCurrentStreamSettings, effectiveStreamingBaseUrl, findGameContextForSession, resolveResumeIdentity, resolveSessionClaimAppId, resolveSubscriptionInfoForLaunch, warmNativeStreamerForLaunch]);
 
+  interface CreateAndPollSessionParams {
+    token?: string;
+    streamingBaseUrl: string;
+    proxyUrl?: string;
+    appId: string;
+    internalTitle: string;
+    accountLinked: boolean;
+    enablePersistingInGameSettings: boolean;
+    supportsInGameSettingsPersistence: boolean;
+    existingSessionStrategy?: ExistingSessionStrategy;
+    settings: StreamSettings;
+  }
+
+  const createAndPollSession = useCallback(async (
+    params: CreateAndPollSessionParams,
+    abortCheck: () => boolean,
+  ): Promise<SessionInfo> => {
+    const effectiveToken = params.token ?? authSession?.tokens.idToken ?? authSession?.tokens.accessToken;
+
+    const newSession = await window.openNow.createSession({
+      token: effectiveToken,
+      streamingBaseUrl: params.streamingBaseUrl,
+      appId: params.appId,
+      internalTitle: params.internalTitle,
+      accountLinked: params.accountLinked,
+      enablePersistingInGameSettings: params.enablePersistingInGameSettings,
+      supportsInGameSettingsPersistence: params.supportsInGameSettingsPersistence,
+      existingSessionStrategy: params.existingSessionStrategy,
+      proxyUrl: params.proxyUrl,
+      zone: "prod",
+      settings: params.settings,
+    });
+
+    if (abortCheck()) throw new Error("createAndPollSession: aborted");
+
+    setSession(newSession);
+    setQueuePosition(newSession.queuePosition);
+
+    let latestSession = newSession;
+    while (true) {
+      const pollIntervalMs = shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)
+        ? SESSION_AD_POLL_INTERVAL_MS
+        : SESSION_READY_POLL_INTERVAL_MS;
+
+      if (pollIntervalMs > SESSION_READY_POLL_INTERVAL_MS) {
+        const tickMs = 500;
+        let elapsed = 0;
+        while (elapsed < pollIntervalMs) {
+          await sleep(tickMs);
+          elapsed += tickMs;
+          if (abortCheck()) throw new Error("createAndPollSession: aborted");
+          const refSession = sessionRef.current;
+          if (refSession && refSession.sessionId === latestSession.sessionId) {
+            latestSession = mergePolledSessionState(latestSession, refSession);
+          }
+          if (!shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)) {
+            break;
+          }
+        }
+      } else {
+        await sleep(pollIntervalMs);
+      }
+
+      if (shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession) && queueAdPlaybackRef.current) {
+        const graceDeadline = Date.now() + 5000;
+        while (queueAdPlaybackRef.current && Date.now() < graceDeadline) {
+          await sleep(200);
+          if (abortCheck()) throw new Error("createAndPollSession: aborted");
+        }
+      }
+
+      if (abortCheck()) throw new Error("createAndPollSession: aborted");
+
+      const polled = await window.openNow.pollSession({
+        token: effectiveToken,
+        streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
+        serverIp: newSession.serverIp,
+        zone: newSession.zone,
+        sessionId: newSession.sessionId,
+        clientId: newSession.clientId,
+        deviceId: newSession.deviceId,
+        proxyUrl: params.proxyUrl,
+      });
+
+      if (abortCheck()) throw new Error("createAndPollSession: aborted");
+
+      const mergedSession = mergePolledSessionState(latestSession, polled);
+      latestSession = mergedSession;
+      setSession(mergedSession);
+      setQueuePosition(mergedSession.queuePosition);
+
+      if (isSessionReadyForConnect(mergedSession.status)) {
+        return mergedSession;
+      }
+
+      if (isSessionInQueue(mergedSession)) {
+        setStreamStatus("queue");
+      } else if (mergedSession.status === 1) {
+        setStreamStatus("setup");
+      }
+    }
+  }, [
+    authSession,
+    effectiveStreamingBaseUrl,
+    isSessionInQueue,
+    isSessionReadyForConnect,
+    mergePolledSessionState,
+    queueAdPlaybackRef,
+    sessionRef,
+    setQueuePosition,
+    setSession,
+    setStreamStatus,
+    shouldUseQueueAdPolling,
+    subscriptionInfo,
+  ]);
+
   const attemptSessionRecovery = useCallback(async (reason: string): Promise<boolean> => {
     const recoveryState = signalingRecoveryRef.current;
     const recoveryGeneration = recoveryState.generation;
     const currentStatus = streamStatusRef.current;
     const currentSession = sessionRef.current;
+    setReconnectAttempt(recoveryState.attemptCount + 1);
 
     if (!isRecoveryGenerationCurrent(recoveryGeneration)) {
       console.log("[Recovery] Skipping signaling recovery after explicit shutdown");
@@ -2883,7 +3047,48 @@ export function App(): JSX.Element {
             if (hasQueueOnlyMatch) {
               throw new Error("The session is still queued and cannot be reclaimed until the server marks it ready again.");
             }
-            throw new Error("The running session could not be found anymore, so resume was not possible.");
+
+            // Session expired or otherwise unreachable — create a replacement automatically.
+            if (previousAppId === null) {
+              throw new Error("The running session's app ID is unknown, so a new session could not be created.");
+            }
+
+            const gameTitle = gameTitleByAppId.get(previousAppId) ?? `Game ${previousAppId}`;
+            const recoverySubscription = await resolveSubscriptionInfoForLaunch();
+            const recoveryStreamSettings = buildCurrentStreamSettings(recoverySubscription);
+            const persisted = runtimeSnapshotRef.current?.resumeContext;
+
+            console.log("[Recovery] Creating replacement session for expired session", {
+              appId: previousAppId,
+              gameTitle,
+            });
+
+            const newReadySession = await createAndPollSession({
+              token,
+              streamingBaseUrl: effectiveStreamingBaseUrl,
+              appId: String(previousAppId),
+              internalTitle: gameTitle,
+              accountLinked: false,
+              enablePersistingInGameSettings: persisted?.enablePersistingInGameSettings === true,
+              supportsInGameSettingsPersistence: persisted?.enablePersistingInGameSettings === true,
+              settings: recoveryStreamSettings,
+            }, () => !isRecoveryGenerationCurrent(recoveryGeneration));
+
+            if (!isRecoveryGenerationCurrent(recoveryGeneration)) {
+              console.log("[Recovery] Discarding replacement session due to stale recovery generation");
+              return false;
+            }
+
+            const matchedContext = findGameContextForSession({ appId: previousAppId } as unknown as ActiveSessionInfo);
+            if (matchedContext) {
+              setStreamingGame(matchedContext.game);
+              setStreamingStore(matchedContext.variant?.store ?? null);
+            } else {
+              setStreamingStore(null);
+            }
+
+            await applyClaimedSessionAndConnect(newReadySession, recoveryGeneration);
+            return true;
           }
 
           if (!candidate.serverIp) {
@@ -2939,6 +3144,7 @@ export function App(): JSX.Element {
     try {
       return await attemptPromise;
     } finally {
+      setReconnectAttempt(0);
       if (signalingRecoveryRef.current.inFlight === attemptPromise) {
         signalingRecoveryRef.current.inFlight = null;
       }
@@ -2946,13 +3152,15 @@ export function App(): JSX.Element {
   }, [
     applyClaimedSessionAndConnect,
     authSession,
+    buildCurrentStreamSettings,
+    createAndPollSession,
     disconnectSignalingControlled,
     effectiveStreamingBaseUrl,
     findGameContextForSession,
+    gameTitleByAppId,
     isRecoveryGenerationCurrent,
     resolveResumeIdentity,
     resolveSessionClaimAppId,
-    buildCurrentStreamSettings,
     resolveSubscriptionInfoForLaunch,
   ]);
 
@@ -2962,6 +3170,22 @@ export function App(): JSX.Element {
     if (activeGameId) {
       endPlaytimeSession(activeGameId);
     }
+
+    const agg = healthAggregatorRef.current;
+    if (agg) {
+      try {
+        const entry = agg.finalize({
+          gameTitle: streamingGameRef.current?.title || "Unknown",
+          platformStore: streamingStore || "",
+          startedAt: sessionStartedAtMs ?? Date.now(),
+        });
+        void window.openNow.storeSessionHealth(entry);
+      } catch (error) {
+        console.error("[Health] Failed to store session health:", error);
+      }
+      healthAggregatorRef.current = null;
+    }
+
     markExplicitSignalingShutdown();
     clientRef.current?.dispose();
     clientRef.current = null;
@@ -2993,7 +3217,13 @@ export function App(): JSX.Element {
         clipboardPaste: settings.clipboardPaste,
         readClipboardText: readStreamClipboardText,
         onLog: (line: string) => console.log(`[WebRTC] ${line}`),
-        onStats: (stats) => diagnosticsStore.set(stats),
+        onStats: (stats) => {
+          diagnosticsStore.set(stats);
+          if (!healthAggregatorRef.current) {
+            healthAggregatorRef.current = new StreamHealthAggregator();
+          }
+          healthAggregatorRef.current.update(stats);
+        },
         onTimeWarning: (warning) => {
           setRemoteStreamWarning({
             code: warning.code,
@@ -3506,135 +3736,24 @@ export function App(): JSX.Element {
 
       const sessionProxyUrl = activeSessionProxyUrl;
 
-      // Create new session
-      const newSession = await window.openNow.createSession({
+      // Create new session and poll for readiness
+      const finalSession = await createAndPollSession({
         token: token || undefined,
         streamingBaseUrl: launchStreamingBaseUrl,
+        proxyUrl: sessionProxyUrl,
         appId,
         internalTitle: game.title,
         accountLinked: chooseAccountLinked(game, selectedVariant),
         enablePersistingInGameSettings: settings.enablePersistingInGameSettings,
         supportsInGameSettingsPersistence: launchVariant?.supportsInGameSettingsPersistence === true,
         existingSessionStrategy,
-        proxyUrl: sessionProxyUrl,
-        zone: "prod",
         settings: streamSettings,
-      });
-
-      setSession(newSession);
-      setQueuePosition(newSession.queuePosition);
-
-      // Poll for readiness.
-      // Queue and setup/starting modes wait indefinitely until the session becomes ready
-      // or the launch is explicitly aborted. Some rigs take much longer than 180s.
-      let finalSession: SessionInfo | null = null;
-      let latestSession = newSession;
-      let isInQueueMode = isSessionInQueue(newSession);
-      let attempt = 0;
-
-      while (true) {
-        attempt++;
-
-        const pollIntervalMs = shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)
-          ? SESSION_AD_POLL_INTERVAL_MS
-          : SESSION_READY_POLL_INTERVAL_MS;
-
-        // Sleep in small ticks during ad-polling intervals so the loop can react
-        // quickly when reportSessionAd clears isAdsRequired (which only updates
-        // sessionRef, not the local latestSession variable).  Standard 2 s intervals
-        // are kept as a single sleep since they're already short.
-        if (pollIntervalMs > SESSION_READY_POLL_INTERVAL_MS) {
-          const tickMs = 500;
-          let elapsed = 0;
-          while (elapsed < pollIntervalMs) {
-            await sleep(tickMs);
-            elapsed += tickMs;
-            if (launchAbortRef.current) return;
-            // Sync ad-action responses from sessionRef into the local tracking variable
-            // so shouldUseQueueAdPolling sees the updated adState immediately.
-            const refSession = sessionRef.current;
-            if (refSession && refSession.sessionId === latestSession.sessionId) {
-              latestSession = mergePolledSessionState(latestSession, refSession);
-            }
-            // Break out of the sleep early when ads are no longer required.
-            if (!shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession)) {
-              break;
-            }
-          }
-        } else {
-          await sleep(pollIntervalMs);
-        }
-
-        if (shouldUseQueueAdPolling(latestSession, subscriptionInfo, authSession) && queueAdPlaybackRef.current) {
-          const graceDeadline = Date.now() + 5000;
-          while (queueAdPlaybackRef.current && Date.now() < graceDeadline) {
-            await sleep(200);
-            if (launchAbortRef.current) {
-              return;
-            }
-          }
-        }
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        const polled = await window.openNow.pollSession({
-          token: token || undefined,
-          streamingBaseUrl: newSession.streamingBaseUrl ?? effectiveStreamingBaseUrl,
-          serverIp: newSession.serverIp,
-          zone: newSession.zone,
-          sessionId: newSession.sessionId,
-          clientId: newSession.clientId,
-          deviceId: newSession.deviceId,
-          proxyUrl: sessionProxyUrl,
-        });
-
-        if (launchAbortRef.current) {
-          return;
-        }
-
-        const mergedSession = mergePolledSessionState(latestSession, polled);
-        latestSession = mergedSession;
-
-        setSession(mergedSession);
-        setQueuePosition(mergedSession.queuePosition);
-
-        // Check if queue just cleared so the loading UI can transition to setup mode.
-        isInQueueMode = isSessionInQueue(mergedSession);
-
-        console.log(
-          `Poll attempt ${attempt}: status=${mergedSession.status}, seatSetupStep=${mergedSession.seatSetupStep ?? "n/a"}, queuePosition=${mergedSession.queuePosition ?? "n/a"}, serverIp=${mergedSession.serverIp}, queueMode=${isInQueueMode}, adsRequired=${isSessionAdsRequired(mergedSession.adState)}`,
-        );
-
-        if (isSessionReadyForConnect(mergedSession.status)) {
-          finalSession = mergedSession;
-          break;
-        }
-
-        // Update status based on session state
-        if (isInQueueMode) {
-          updateLoadingStep("queue");
-        } else if (mergedSession.status === 1) {
-          updateLoadingStep("setup");
-        }
-
-      }
-
-      // finalSession is guaranteed to be set here (we only exit the loop via break when session is ready)
+      }, () => launchAbortRef.current);
 
       setQueuePosition(undefined);
       updateLoadingStep("connecting");
 
-      // Use finalSession (the status=2 poll result) as the authoritative source for
-      // signaling coordinates — it carries the real server IP resolved at the moment
-      // the rig became ready. sessionRef.current may still hold stale zone-LB data
-      // from a prior React render cycle.
-      const sessionToConnect = finalSession ?? sessionRef.current ?? newSession;
+      const sessionToConnect = finalSession;
       console.log("Connecting signaling with:", {
         sessionId: sessionToConnect.sessionId,
         signalingServer: sessionToConnect.signalingServer,
@@ -3664,6 +3783,7 @@ export function App(): JSX.Element {
     buildCurrentStreamSettings,
     buildSignalingConnectRequest,
     claimAndConnectSession,
+    createAndPollSession,
     effectiveStreamingBaseUrl,
     refreshNavbarActiveSession,
     resetSignalingRecoveryState,
@@ -4169,6 +4289,23 @@ export function App(): JSX.Element {
 
       clientRef.current?.dispose();
       clientRef.current = null;
+
+      // Persist stream health data
+      const agg = healthAggregatorRef.current;
+      if (agg) {
+        try {
+          const entry = agg.finalize({
+            gameTitle: streamingGameRef.current?.title || "Unknown",
+            platformStore: streamingStore || "",
+            startedAt: sessionStartedAtMs ?? Date.now(),
+          });
+          void window.openNow.storeSessionHealth(entry);
+        } catch (error) {
+          console.error("[Health] Failed to store session health:", error);
+        }
+        healthAggregatorRef.current = null;
+      }
+
       setNavbarActiveSession(null);
       if (streamingGame) endPlaytimeSession(streamingGame.id);
       resetLaunchRuntime();
@@ -4188,12 +4325,29 @@ export function App(): JSX.Element {
   }, [markExplicitSignalingShutdown, refreshNavbarActiveSession, resetLaunchRuntime]);
 
   const handleLaunchErrorAction = useCallback((): void => {
-    if (launchError?.action !== "persistent-storage-settings") return;
+    const action = launchError?.action;
+    if (!action) return;
     void (async () => {
       try {
         await handleDismissLaunchError();
       } finally {
-        setSettingsFocusSection("account");
+        switch (action) {
+          case "persistent-storage-settings":
+            setSettingsFocusSection("account");
+            break;
+          case "switch-region":
+            setSettingsFocusSection("stream");
+            break;
+          case "lower-resolution":
+            setSettingsFocusSection("stream");
+            break;
+          case "disable-native-streamer":
+            setSettingsFocusSection("native-streamer");
+            break;
+          case "open-settings":
+            setSettingsFocusSection("interface");
+            break;
+        }
         if (currentPage !== "settings") {
           setPageBeforeSettings(currentPage);
         }
@@ -4287,6 +4441,15 @@ export function App(): JSX.Element {
     handleStreamShortcutActionRef.current = handleStreamShortcutAction;
   }, [handleStreamShortcutAction]);
 
+  // Sync global hotkey handlers (avoids ordering issues with useCallback hoisting)
+  useEffect(() => {
+    globalHotkeyHandlersRef.current = {
+      stopStream: () => { void handlePromptedStopStream(); },
+      toggleMic: () => { clientRef.current?.toggleMicrophone(); },
+      screenshot: () => { dispatchStreamShortcutAction("screenshot"); },
+    };
+  }, [handlePromptedStopStream]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -4331,7 +4494,7 @@ export function App(): JSX.Element {
         return;
       }
 
-      if (isShortcutMatch(e, shortcuts.toggleStats)) {
+      if (isShortcutMatch(e, shortcuts.toggleStats) || isShortcutMatch(e, shortcuts.toggleHud)) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -4453,18 +4616,6 @@ export function App(): JSX.Element {
     setCurrentPage(pageBeforeSettings);
   }, [pageBeforeSettings]);
 
-  const handleOpenWhatsNew = useCallback((): void => {
-    // Fetch current-version highlights and open modal in manual mode (no auto-ack)
-    void window.openNow.getReleaseHighlights()
-      .then((payload) => {
-        setReleaseHighlightsPayload(payload);
-        setReleaseHighlightsIsAuto(false);
-      })
-      .catch((error) => {
-        console.warn("[App] Failed to fetch release highlights:", error);
-      });
-  }, []);
-
   const handleDismissReleaseHighlights = useCallback((): void => {
     if (releaseHighlightsIsAuto) {
       void window.openNow.ackReleaseHighlights().catch((err) => {
@@ -4543,6 +4694,7 @@ export function App(): JSX.Element {
               toggleMicrophone: formatShortcutForDisplay(settings.shortcutToggleMicrophone, isMac),
               screenshot: shortcuts.screenshot.canonical,
               recording: shortcuts.recording.canonical,
+              toggleHud: formatShortcutForDisplay(settings.shortcutToggleHud, isMac),
             }}
             hideStreamButtons={settings.hideStreamButtons}
             serverRegion={session?.serverIp}
@@ -4599,6 +4751,7 @@ export function App(): JSX.Element {
             allowEscapeToExitFullscreen={settings.allowEscapeToExitFullscreen}
             videoShader={settings.videoShader}
             onVideoShaderChange={handleVideoShaderChange}
+            sessionProxyUrl={activeSessionProxyUrl || undefined}
           />
         )}
         {showDesktopLaunchLoading && (
@@ -4629,6 +4782,11 @@ export function App(): JSX.Element {
                 void handleDismissLaunchError();
                 return;
               }
+              void handlePromptedStopStream();
+            }}
+            reconnectAttempt={reconnectAttempt}
+            maxReconnectAttempts={SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS.length}
+            onForceRestart={() => {
               void handlePromptedStopStream();
             }}
           />
@@ -4759,7 +4917,6 @@ export function App(): JSX.Element {
             onSettingChange={updateSetting}
             onClose={handleCloseSettings}
             focusSection={settingsFocusSection}
-            onOpenWhatsNew={handleOpenWhatsNew}
           />
         )}
       </SettingsModalHost>

@@ -1,6 +1,41 @@
 import { stopSession, getActiveSessions } from "../gfn/cloudmatch";
 import { isActiveCreateSessionConflict } from "./sessionSelection";
 
+export interface SessionReconnectState {
+  sessionId: string;
+  serverIp: string;
+  zone: string;
+  signalingServer: string;
+  signalingUrl: string;
+  iceServers: Array<{ urls: string; username?: string; credential?: string }>;
+}
+
+export async function reconnectWithBackoff(
+  connectFn: () => Promise<void>,
+  maxAttempts = 5,
+): Promise<boolean> {
+  const delays = [1000, 2000, 4000, 8000, 16000].slice(0, maxAttempts);
+
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    try {
+      await connectFn();
+      console.log(`[Reconnect] Successfully reconnected on attempt ${attempt + 1}`);
+      return true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[Reconnect] Attempt ${attempt + 1}/${delays.length} failed: ${message}`);
+
+      if (attempt < delays.length - 1) {
+        console.log(`[Reconnect] Retrying in ${delays[attempt]}ms...`);
+        await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+      }
+    }
+  }
+
+  console.error(`[Reconnect] All ${delays.length} attempts exhausted`);
+  return false;
+}
+
 export async function stopActiveSessionsForCreate(params: {
   token: string;
   streamingBaseUrl: string;

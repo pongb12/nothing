@@ -7,6 +7,7 @@ import {
   discordActivityFromSession,
   discordActivityKindForSession,
   discordMonitorActivityDecision,
+  gameDiscordAssetKey,
   isSameDiscordActivity,
 } from "./discordPresence";
 
@@ -36,6 +37,9 @@ test("discordActivityFromSession includes queue position and only timestamps str
     appId: "1001",
     queuePosition: 12,
     startTimestampMs: undefined,
+    serverRegion: undefined,
+    gpuType: undefined,
+    largeImageKey: gameDiscordAssetKey("Test Game"),
   });
 
   const streaming = discordActivityFromSession({
@@ -125,4 +129,32 @@ test("discordMonitorActivityDecision does not reset active streaming timer", () 
   });
 
   assert.deepEqual(decision, { action: "none" });
+});
+
+test("discordMonitorActivityDecision never uses numeric appId as gameName when current is null", () => {
+  const decision = discordMonitorActivityDecision(null, {
+    sessionId: "s1",
+    appId: 1001,
+    status: 3,
+  });
+
+  // Should NOT create a set action with the numeric appId as gameName.
+  // Without a current activity to provide the display title, the monitor
+  // must leave the status alone — the renderer will set the correct title.
+  assert.deepEqual(decision, { action: "none" });
+});
+
+test("discordMonitorActivityDecision never uses numeric appId when current lacks a gameName", () => {
+  const decision = discordMonitorActivityDecision({
+    gameName: "",
+    kind: "starting",
+    appId: "1001",
+  }, {
+    sessionId: "s1",
+    appId: 1001,
+    status: 1,
+  });
+
+  // An empty gameName should clear the stale activity rather than set numeric ID.
+  assert.deepEqual(decision, { action: "clear" });
 });

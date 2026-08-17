@@ -82,6 +82,12 @@ pub struct StreamSettings {
     #[cfg_attr(not(feature = "gstreamer"), allow(dead_code))]
     #[serde(default)]
     pub native_transition_diagnostics: Option<NativeTransitionDiagnosticsSettings>,
+    #[allow(dead_code)]
+    #[serde(default)]
+    pub upscale_mode: String,
+    #[allow(dead_code)]
+    #[serde(default)]
+    pub wasapi_exclusive: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

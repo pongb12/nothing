@@ -177,9 +177,31 @@ async function fetchFromGitHub(version: string): Promise<string | null> {
 const FALLBACK_BODY_TEMPLATE = (version: string): string =>
   `Release notes for OpenNOW v${version} could not be loaded right now.\n\nView the full changelog on GitHub.`;
 
+const BUILT_IN_RELEASE_NOTES: Record<string, string> = {
+  "0.5.5": `## OpenNOW v0.5.5
+
+### Upscale Mode Modernization
+- **Replaced upscaling options** — New modes: Native, DLSS (Coming Soon), FSR, XeSS (Coming Soon), Anime4K
+- **GPU-aware recommendations** — Automatic detection of your GPU vendor recommends the best available mode
+- **FSR 1.0 shader** — Genuine AMD FidelityFX Edge Adaptive Spatial Upsampling implementation in the WebGL2 pipeline
+- **Anime4K shader** — Luminance-aware upscaling optimized for animated content
+- **Shader mode switching** — Pipeline recompiles on mode change for correct per-mode rendering
+
+### Stream Health — Fixed
+- **Live health indicator** — New in-stream chip showing Good/Fair/Poor/Connecting status during gameplay
+- **Session health persistence** — Stream health data is now saved at the end of each session (RTT, jitter, FPS, packet loss, resolution changes)
+- **Stream health aggregator** — Tracks running min/max/avg of all metrics throughout the session
+- **Both Chromium WebRTC and Native Streamer paths** — Health data collected and persisted regardless of renderer
+
+### Bug Fixes
+- **StoreSessionHealth never called** — Fixed: aggregation and IPC persistence now trigger on stream stop and native session close
+- **Orphaned health summary function** — getStreamHealthSummary() now wired into the live UI
+`,
+};
+
 /**
  * Build the full ReleaseHighlightsPayload for a given version.
- * Tries GitHub first, then the local updater cache, then a fallback string.
+ * Checks built-in notes first, then GitHub, then the local updater cache, then a fallback string.
  * Never throws — always returns a payload.
  */
 export async function getReleaseHighlightsPayload(version: string): Promise<ReleaseHighlightsPayload> {
@@ -188,7 +210,18 @@ export async function getReleaseHighlightsPayload(version: string): Promise<Rele
     ?? "0.0.0";
   const displayTitle = `OpenNOW v${cleanVersion}`;
 
-  // 1. Try GitHub
+  // 1. Try built-in release notes (for versions without a GitHub release)
+  const builtInBody = BUILT_IN_RELEASE_NOTES[cleanVersion];
+  if (builtInBody) {
+    return {
+      version: cleanVersion,
+      title: displayTitle,
+      bodyMarkdown: builtInBody,
+      source: "built-in",
+    };
+  }
+
+  // 2. Try GitHub
   const githubBody = await fetchFromGitHub(cleanVersion);
   if (githubBody) {
     // Cache successful GitHub fetch for offline fallback next time

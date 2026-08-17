@@ -5,13 +5,15 @@ import {
   ipcMain,
   dialog,
   shell,
+  screen,
   systemPreferences,
   session,
   protocol,
 } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import * as os from "node:os";
 
 // Keyboard shortcuts reference (matching Rust implementation):
 // Screenshot keybind - configurable, handled in renderer
@@ -23,9 +25,14 @@ import { IPC_CHANNELS } from "@shared/ipc";
 import type { CommunityProxyProvisionResult } from "@shared/communityProxy";
 import { provisionZortosCommunityProxy } from "./community/provisionSessionProxy";
 import { registerOpenNowMediaProtocol } from "./mediaPaths";
-import { initLogCapture, exportLogs } from "@shared/logger";
+import { initLogCapture, exportLogs, LogCapture } from "@shared/logger";
+import { initFileLogging } from "./services/logRotator";
+import { registerGlobalHotkeys, unregisterGlobalHotkeys } from "./services/globalHotkeys";
+
+let clearCertificatePinningRef: (() => void) | null = null;
 import { cacheManager } from "./services/cacheManager";
-import { refreshScheduler } from "./services/refreshScheduler";
+import { refreshScheduler, setRefreshSchedulerUseCoalescer } from "./services/refreshScheduler";
+import { timerCoalescer } from "./services/timerCoalescer";
 import { cacheEventBus } from "./services/cacheEventBus";
 import {
   fetchMainGamesUncached,
@@ -69,6 +76,13 @@ import {
 import { getAppBuildInfo } from "./appBuildInfo";
 import { registerAccountCatalogIpcHandlers } from "./ipc/accountCatalogHandlers";
 import { registerMediaIpcHandlers } from "./ipc/mediaHandlers";
+import {
+  getDvrRecordings,
+  addDvrRecording,
+  deleteDvrRecording,
+  getDvrRecordingPath,
+  cleanupDvrOldEntries,
+} from "./media/recording";
 import { registerSessionIpcHandlers } from "./ipc/sessionHandlers";
 import {
   registerSignalingIpcHandlers,
@@ -93,7 +107,7 @@ import {
   nextPointerLockEscapeCaptureUntilMs,
   shouldCaptureEscapeFullscreenInput,
 } from "./escapeFullscreenGuard";
-import { parseDirectLaunchArgs, type DirectLaunchArgs } from "@shared/directLaunch";
+import { parseDirectLaunchArgs, parseOpenNowProtocolUrl, type DirectLaunchArgs } from "@shared/directLaunch";
 import { getReleaseHighlightsPayload, normalizeReleaseVersion, shouldShowReleaseHighlights } from "./releaseHighlights";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -120,6 +134,9 @@ console.log(
   `[Main] Video acceleration preference: decode=${bootstrapChromiumPrefs.decoderPreference}, encode=${bootstrapChromiumPrefs.encoderPreference}`,
 );
 
+// Register opennow:// protocol handler
+app.setAsDefaultProtocolClient("opennow");
+
 const chromiumCommandLine = buildChromiumCommandLine(
   bootstrapChromiumPrefs,
   process.platform,
@@ -128,7 +145,11 @@ const chromiumCommandLine = buildChromiumCommandLine(
 
 app.commandLine.appendSwitch(
   "enable-features",
-  chromiumCommandLine.enableFeatures.join(","),
+  [
+    ...chromiumCommandLine.enableFeatures,
+    "V8VmabAddMemoryReducer",
+    "V8CodeBasedCache",
+  ].join(","),
 );
 
 app.commandLine.appendSwitch(
@@ -160,6 +181,11 @@ app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 // Remove getUserMedia FPS cap (not strictly needed for receive-only but avoids potential limits)
 app.commandLine.appendSwitch("max-gum-fps", "999");
+// Memory footprint: enable v8 code caching, reduce GPU process memory
+app.commandLine.appendSwitch("v8-cache-options", "code");
+app.commandLine.appendSwitch("js-flags", "--max-old-space-size=2048 --optimize-for-size");
+app.commandLine.appendSwitch("disable-accelerated-2d-canvas");
+app.commandLine.appendSwitch("disable-gpu-program-cache");
 
 // file:// in &lt;video&gt; is blocked by Chromium for renderer pages; use a privileged custom scheme.
 protocol.registerSchemesAsPrivileged([
@@ -204,7 +230,21 @@ function createDirectLaunchRequest(args: DirectLaunchArgs): DirectLaunchRequest 
 
 function createDirectLaunchRequestFromArgv(argv: readonly string[]): DirectLaunchRequest | null {
   const args = parseDirectLaunchArgs(argv);
-  return args ? createDirectLaunchRequest(args) : null;
+  if (args) return createDirectLaunchRequest(args);
+
+  // Check for opennow:// protocol URL in argv
+  const protocolArg = argv.find((arg) => arg.startsWith("opennow://"));
+  if (protocolArg) {
+    const protocolArgs = parseOpenNowProtocolUrl(protocolArg);
+    if (protocolArgs) {
+      return createDirectLaunchRequest({
+        appId: protocolArgs.appId,
+        title: protocolArgs.title,
+      });
+    }
+  }
+
+  return null;
 }
 
 function focusMainWindow(): void {
@@ -333,23 +373,29 @@ function requestAppShutdown(
 /**
  * Periodically verifies that the Discord Rich Presence status accurately
  * reflects the user's actual game session state.
+ * Uses the unified timer coalescer instead of owning its own setInterval.
  */
 class DiscordStatusMonitor {
-  private timer: NodeJS.Timeout | null = null;
+  private slotId: string | null = null;
   private readonly intervalMs = 60 * 1000;
   private isSyncing = false;
   private hasPerformedInitialSync = false;
 
   start(): void {
-    if (this.timer) return;
-    this.timer = setInterval(() => void this.sync(), this.intervalMs);
+    if (this.slotId) return;
+    this.slotId = timerCoalescer.register({
+      id: "discord-monitor",
+      periodMs: this.intervalMs,
+      callback: () => void this.sync(),
+      critical: false,
+    });
     void this.sync();
   }
 
   stop(): void {
-    if (this.timer) {
-      clearInterval(this.timer);
-      this.timer = null;
+    if (this.slotId) {
+      timerCoalescer.unregister(this.slotId);
+      this.slotId = null;
     }
   }
 
@@ -461,7 +507,8 @@ async function createMainWindow(): Promise<void> {
   const startFullscreen =
     settings.launchInConsoleMode || pendingDirectLaunchRequest !== null;
 
-  mainWindow = new BrowserWindow({
+  // Multi-monitor support: select target display by id if configured
+  let browserWindowOptions: Electron.BrowserWindowConstructorOptions = {
     width: settings.windowWidth || 1400,
     height: settings.windowHeight || 900,
     minWidth: 1024,
@@ -475,7 +522,25 @@ async function createMainWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: false,
     },
-  });
+  };
+
+  if (settings.fullscreenMonitorId) {
+    try {
+      const displays = screen.getAllDisplays();
+      const target = displays.find((d) => String(d.id) === settings.fullscreenMonitorId);
+      if (target) {
+        browserWindowOptions = {
+          ...browserWindowOptions,
+          x: target.bounds.x,
+          y: target.bounds.y,
+        };
+      }
+    } catch {
+      console.warn("[Main] Could not resolve fullscreenMonitorId, using default display");
+    }
+  }
+
+  mainWindow = new BrowserWindow(browserWindowOptions);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     void openExternalHttpUrl(url).catch((error) => {
@@ -562,8 +627,22 @@ async function createMainWindow(): Promise<void> {
   if (process.env.ELECTRON_RENDERER_URL) {
     await mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    await mainWindow.loadFile(join(__dirname, "../../dist/index.html"));
+    const htmlPath = join(__dirname, "../../dist/index.html");
+    console.log("[Main] Loading renderer from:", htmlPath, "exists:", existsSync(htmlPath));
+    try {
+      await mainWindow.loadFile(htmlPath);
+    } catch (err) {
+      console.error("[Main] loadFile failed:", err);
+    }
   }
+
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    console.error("[Main] Renderer process gone:", details.reason, details.exitCode);
+  });
+
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL) => {
+    console.error("[Main] Page failed to load:", errorCode, errorDescription, validatedURL);
+  });
   if (pendingDirectLaunchRequest) {
     emitDirectLaunchRequest(pendingDirectLaunchRequest);
   }
@@ -1172,6 +1251,163 @@ function registerIpcHandlers(): void {
     },
   );
 
+  // Session health storage IPC handlers
+  const sessionHealthPath = join(app.getPath("userData"), "session-health.json");
+
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_HEALTH_STORE,
+    async (_event, entry: import("@shared/gfn").SessionHealthEntry): Promise<void> => {
+      try {
+        let entries: import("@shared/gfn").SessionHealthEntry[] = [];
+        if (existsSync(sessionHealthPath)) {
+          const raw = readFileSync(sessionHealthPath, "utf-8");
+          entries = JSON.parse(raw);
+        }
+        entries.push(entry);
+        // Keep max 100 entries
+        if (entries.length > 100) {
+          entries = entries.slice(-100);
+        }
+        writeFileSync(sessionHealthPath, JSON.stringify(entries, null, 2), "utf-8");
+      } catch (err) {
+        console.error("[SessionHealth] Failed to store entry:", err);
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.SESSION_HEALTH_LIST,
+    async (): Promise<import("@shared/gfn").SessionHealthEntry[]> => {
+      try {
+        if (!existsSync(sessionHealthPath)) {
+          return [];
+        }
+        const raw = readFileSync(sessionHealthPath, "utf-8");
+        return JSON.parse(raw);
+      } catch (err) {
+        console.error("[SessionHealth] Failed to list entries:", err);
+        return [];
+      }
+    },
+  );
+
+  // Report issue handler — collects logs, config, screenshot, system info, generates GitHub URL
+  ipcMain.handle(
+    IPC_CHANNELS.LOGS_REPORT_ISSUE,
+    async (): Promise<{ url: string }> => {
+      const buildInfo = getAppBuildInfo();
+      const logs = exportLogs("text");
+      const settings = settingsManager.getAll();
+      const redactedSettings: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(settings)) {
+        if (key.toLowerCase().includes("token") || key.toLowerCase().includes("password") || key.toLowerCase().includes("secret") || key.toLowerCase().includes("key")) {
+          redactedSettings[key] = "[Redacted]";
+        } else {
+          redactedSettings[key] = value;
+        }
+      }
+
+      const systemInfo = {
+        platform: process.platform,
+        arch: process.arch,
+        version: process.getSystemVersion(),
+        hostname: os.hostname(),
+        totalMemory: `${Math.round(os.totalmem() / (1024 * 1024 * 1024))} GB`,
+        freeMemory: `${Math.round(os.freemem() / (1024 * 1024 * 1024))} GB`,
+        cpus: os.cpus().length,
+        appVersion: buildInfo.version,
+        buildNumber: buildInfo.buildNumber || "N/A",
+        commit: buildInfo.commit || "N/A",
+        electronVersion: process.versions.electron,
+        chromeVersion: process.versions.chrome,
+        nodeVersion: process.versions.node,
+        isPackaged: app.isPackaged,
+      };
+
+      const logLines = logs.split("\n").slice(0, 200).join("\n");
+
+      const body = [
+        "## Description",
+        "",
+        "_Please describe the issue you are experiencing._",
+        "",
+        "",
+        "## Steps to Reproduce",
+        "",
+        "1. ",
+        "2. ",
+        "3. ",
+        "",
+        "",
+        "## System Information",
+        "```",
+        `OpenNOW ${systemInfo.appVersion} (build ${systemInfo.buildNumber}, commit ${systemInfo.commit})`,
+        `Platform: ${systemInfo.platform} ${systemInfo.arch} ${systemInfo.version}`,
+        `Electron: ${systemInfo.electronVersion} | Chrome: ${systemInfo.chromeVersion} | Node: ${systemInfo.nodeVersion}`,
+        `Packaged: ${systemInfo.isPackaged}`,
+        "```",
+        "",
+        "## Settings (redacted)",
+        "```json",
+        JSON.stringify(redactedSettings, null, 2),
+        "```",
+        "",
+        "## Recent Logs (last 200 lines)",
+        "```",
+        logLines,
+        "```",
+      ].join("\n");
+
+      const repoUrl = "https://github.com/OpenCloudGaming/OpenNOW";
+      const url = `${repoUrl}/issues/new?body=${encodeURIComponent(body)}`;
+
+      return { url };
+    },
+  );
+
+  // Timer coalescer IPC — register a renderer-side slot
+  ipcMain.handle(
+    IPC_CHANNELS.TIMER_COALESCE_REGISTER,
+    async (_event, config: { id: string; periodMs: number; critical?: boolean }) => {
+      timerCoalescer.register({
+        id: `renderer:${config.id}`,
+        periodMs: config.periodMs,
+        callback: () => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send(IPC_CHANNELS.TIMER_COALESCE_TICK, config.id);
+          }
+        },
+        critical: config.critical ?? true,
+      });
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.TIMER_COALESCE_UNREGISTER,
+    async (_event, id: string) => {
+      timerCoalescer.unregister(`renderer:${id}`);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.TIMER_COALESCE_SET_STREAMING,
+    async (_event, streaming: boolean) => {
+      timerCoalescer.setStreaming(streaming);
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.GAME_MODE_STREAM_STARTED, async () => {
+    if (settingsManager.get("enableGameMode")) {
+      const { enableGameMode } = await import("./services/gameMode");
+      void enableGameMode();
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.GAME_MODE_STREAM_STOPPED, async () => {
+    const { disableGameMode } = await import("./services/gameMode");
+    void disableGameMode();
+  });
+
   registerMediaIpcHandlers({
     ipcMain,
     dialog,
@@ -1232,6 +1468,39 @@ function registerIpcHandlers(): void {
     settingsManager.set("lastSeenReleaseHighlightsVersion", app.getVersion().replace(/^v/, ""));
   });
 
+  // DVR IPC handlers
+  ipcMain.handle(IPC_CHANNELS.DVR_LIST, async (): Promise<import("@shared/gfn").DvrRecordingEntry[]> => {
+    return getDvrRecordings();
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.DVR_ADD,
+    async (_event, entry: import("@shared/gfn").DvrRecordingEntry): Promise<void> => {
+      addDvrRecording(entry);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DVR_DELETE,
+    async (_event, id: string): Promise<boolean> => {
+      return deleteDvrRecording(id);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DVR_GET_PATH,
+    async (_event, id: string): Promise<string | null> => {
+      return getDvrRecordingPath(id);
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DVR_CLEANUP,
+    async (_event, maxEntries: number): Promise<number> => {
+      return cleanupDvrOldEntries(maxEntries);
+    },
+  );
+
   // Save window size when it changes (skip fullscreen so the saved size
   // stays meaningful for windowed launches, e.g. after console mode)
   mainWindow?.on("resize", () => {
@@ -1254,6 +1523,21 @@ if (!gotSingleInstanceLock) {
       enqueueDirectLaunchRequest(request);
       return;
     }
+
+    // Handle opennow:// protocol URLs from second instance
+    const protocolArg = argv.find((arg) => arg.startsWith("opennow://"));
+    if (protocolArg) {
+      const protocolArgs = parseOpenNowProtocolUrl(protocolArg);
+      if (protocolArgs) {
+        const protocolRequest = createDirectLaunchRequest({
+          appId: protocolArgs.appId,
+          title: protocolArgs.title,
+        });
+        enqueueDirectLaunchRequest(protocolRequest);
+        return;
+      }
+    }
+
     focusMainWindow();
   });
 }
@@ -1262,6 +1546,11 @@ if (gotSingleInstanceLock) {
 app.whenReady().then(async () => {
   // Initialize log capture first to capture all console output
   initLogCapture("main");
+
+  // Initialize file logging and wire it into LogCapture for persistent logs
+  void initFileLogging().then((rotator) => {
+    LogCapture.setFileLogRotator(rotator);
+  });
   initSessionProxyAuth();
 
   await cacheManager.initialize();
@@ -1364,10 +1653,41 @@ app.whenReady().then(async () => {
     },
   );
 
+  // Switch refreshScheduler to use external coalescer trigger
+  setRefreshSchedulerUseCoalescer(true);
   refreshScheduler.start();
+
+  // Register refresh scheduler slot in the timer coalescer
+  timerCoalescer.register({
+    id: "cache-refresh",
+    periodMs: 12 * 60 * 60 * 1000,
+    callback: () => void refreshScheduler.performRefresh(),
+    critical: false,
+  });
+
+  // Register updater periodic check slot in the timer coalescer
+  timerCoalescer.register({
+    id: "updater-periodic-check",
+    periodMs: 6 * 60 * 60 * 1000,
+    callback: () => void appUpdater?.checkForUpdates("auto"),
+    critical: false,
+  });
+
+  // Mark coalescer slots as non-critical during streaming
+  timerCoalescer.setStreaming(false);
 
   await createMainWindow();
   appUpdater.initialize();
+
+  // Register global hotkeys (Ctrl+Shift+O/R/M/S)
+  if (mainWindow) {
+    registerGlobalHotkeys(mainWindow);
+  }
+
+  // Initialise certificate pinning for GFN API endpoints
+  const { initCertificatePinning, clearCertificatePinning } = await import("./services/certPinning");
+  clearCertificatePinningRef = clearCertificatePinning;
+  initCertificatePinning();
 
   // Fire-and-forget: check if we should show release highlights after the window loads
   void (async () => {
@@ -1404,6 +1724,8 @@ app.whenReady().then(async () => {
       await createMainWindow();
     }
   });
+}).catch((err) => {
+  console.error("[Main] App startup failed:", err);
 });
 }
 
@@ -1422,6 +1744,8 @@ app.on("before-quit", () => {
 
 app.on("will-quit", () => {
   clearExplicitShutdownFallback();
+  unregisterGlobalHotkeys();
+  clearCertificatePinningRef?.();
 });
 
 app.on("quit", () => {

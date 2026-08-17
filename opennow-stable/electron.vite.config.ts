@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 
 function readBuildMetadata(): Record<string, string> {
   return {
@@ -16,6 +17,18 @@ function readBuildMetadata(): Record<string, string> {
       || process.env.GITHUB_SHA?.trim()
       || "",
     ),
+  };
+}
+
+function stripCrossorigin(): Plugin {
+  return {
+    name: "strip-crossorigin",
+    enforce: "post",
+    transformIndexHtml(html) {
+      return html
+        .replace(/(<script[^>]*?) crossorigin/g, "$1")
+        .replace(/(<link[^>]*?rel="stylesheet"[^>]*?) crossorigin/g, "$1");
+    },
   };
 }
 
@@ -44,10 +57,11 @@ export default defineConfig({
     },
   },
   renderer: {
+    base: "./",
     build: {
       outDir: "dist",
     },
-    plugins: [react()],
+    plugins: [react(), stripCrossorigin()],
     resolve: {
       alias: {
         "@shared": resolve("src/shared"),

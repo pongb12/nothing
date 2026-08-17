@@ -1,10 +1,10 @@
 {
   "name": "opennow-stable",
-  "version": "0.5.2",
+  "version": "0.5.5",
   "description": "Electron-based OpenNOW stable client",
   "author": {
-    "name": "zortos293",
-    "email": "zortos293@users.noreply.github.com"
+    "name": "Pongb12",
+    "email": "pongb12@users.noreply.github.com"
   },
   "homepage": "https://github.com/OpenCloudGaming/OpenNOW",
   "repository": {
@@ -30,6 +30,7 @@
     "test": "node scripts/run-tests.mjs && node --test scripts/after-sign-mac.test.mjs"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.14.7",
     "discord-rpc": "^4.0.1",
     "electron-updater": "^6.8.3",
     "lucide-react": "^1.17.0",
@@ -58,13 +59,13 @@
     "vite": "^7.3.5"
   },
   "build": {
-    "appId": "com.zortos.opennow.stable",
+    "appId": "com.pongb12.opennow",
     "productName": "OpenNOW",
     "afterSign": "scripts/after-sign-mac.mjs",
     "publish": [
       {
         "provider": "github",
-        "owner": "OpenCloudGaming",
+        "owner": "pongb12",
         "repo": "OpenNOW"
       }
     ],
@@ -90,6 +91,12 @@
       }
     ],
     "asar": true,
+    "protocols": {
+      "name": "OpenNOW Launch",
+      "schemes": [
+        "opennow"
+      ]
+    },
     "win": {
       "target": [
         "nsis",
@@ -97,7 +104,11 @@
       ]
     },
     "nsis": {
-      "artifactName": "OpenNOW-v${version}-setup-${arch}.${ext}"
+      "artifactName": "OpenNOW-v${version}-setup-${arch}.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "runAfterFinish": true
     },
     "portable": {
       "artifactName": "OpenNOW-v${version}-portable-${arch}.${ext}"
@@ -116,7 +127,7 @@
         "deb"
       ],
       "category": "Game",
-      "maintainer": "zortos293 <zortos293@users.noreply.github.com>",
+      "maintainer": "Pongb12 <pongb12@users.noreply.github.com>",
       "artifactName": "OpenNOW-v${version}-linux-${arch}.${ext}"
     },
     "deb": {

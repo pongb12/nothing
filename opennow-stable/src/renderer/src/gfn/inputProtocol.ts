@@ -232,9 +232,9 @@ export interface TextKeySpec extends KeyMapping {
 
 type KeyLike = Pick<KeyboardEvent, "code" | "key" | "keyCode" | "location">;
 
-const DOM_KEY_LOCATION_STANDARD = 0;
-const DOM_KEY_LOCATION_LEFT = 1;
-const DOM_KEY_LOCATION_RIGHT = 2;
+const _DOM_KEY_LOCATION_STANDARD = 0;
+const _DOM_KEY_LOCATION_LEFT = 1;
+const _DOM_KEY_LOCATION_RIGHT = 2;
 const DOM_KEY_LOCATION_NUMPAD = 3;
 
 const scancodeByCode: Record<string, number> = {
@@ -411,11 +411,6 @@ const specialVirtualKeyByCode: Record<string, number> = {
   NumpadEnter: 0x0d,
   NumpadEqual: 0xbb,
   NumpadComma: 0xbc,
-};
-
-const keyFallbackMap: Record<string, KeyMapping> = {
-  Escape: { vk: 0x1b, scancode: 0x0001 },
-  Esc: { vk: 0x1b, scancode: 0x0001 },
 };
 
 const baseCharCodeMap: Record<string, string> = {

@@ -6,6 +6,7 @@ import { isOwnedLibraryStatus } from "@shared/gfn";
 import type { CatalogFilterGroup, CatalogSortOption, GameInfo, GamePanelResult, GameVariant } from "@shared/gfn";
 import { getStoreDisplayName, getStoreIconComponent } from "./GameCard";
 import { GameCardListItem, useCatalogCardActionsRef } from "./GameCardListItem";
+import { VirtualizedGameGrid } from "./VirtualizedGameGrid";
 import { useTranslation } from "../i18n";
 import { controllerButton, readControllerGamepadButtons } from "../utils/controllerGamepad";
 import { pageTransition, panelSpring } from "./MotionProvider";
@@ -114,13 +115,6 @@ function getVariantDisplayName(variant: GameVariant | undefined, fallback: strin
   return variant?.store ? getStoreDisplayName(variant.store) : fallback;
 }
 
-function getPurchaseUrl(game: GameInfo, selectedVariantId?: string): string | undefined {
-  const selectedVariant = getSelectedVariant(game, selectedVariantId);
-  if (selectedVariant?.storeUrl) return selectedVariant.storeUrl;
-  return game.variants.find((variant) => !storeVariantIsOwned(variant) && variant.storeUrl)?.storeUrl
-    ?? game.variants.find((variant) => variant.storeUrl)?.storeUrl;
-}
-
 function gameNeedsPurchase(game: GameInfo, selectedVariantId?: string): boolean {
   const selectedVariant = getSelectedVariant(game, selectedVariantId);
   return !storeVariantIsOwned(selectedVariant);
@@ -130,14 +124,6 @@ function getNextVariantId(game: GameInfo, selectedVariantId?: string): string | 
   if (game.variants.length === 0) return undefined;
   const activeIndex = Math.max(0, game.variants.findIndex((variant) => variant.id === selectedVariantId));
   return game.variants[(activeIndex + 1) % game.variants.length]?.id;
-}
-
-function gameMatchesActiveSession(game: GameInfo, activeSessionAppIds: number[]): boolean {
-  if (activeSessionAppIds.length === 0) return false;
-  const appIds = new Set(activeSessionAppIds.map(String));
-  if (game.launchAppId && appIds.has(game.launchAppId)) return true;
-  if (appIds.has(game.id)) return true;
-  return game.variants.some((variant) => appIds.has(variant.id));
 }
 
 function getPrimaryGenre(game: GameInfo): string {
@@ -794,9 +780,7 @@ export const HomePage = memo(function HomePage({
             </p>
           </div>
         ) : (
-          <div className="game-grid">
-            {gameGridItems}
-          </div>
+          <VirtualizedGameGrid items={gameGridItems} />
         )}
       </div>
     </div>

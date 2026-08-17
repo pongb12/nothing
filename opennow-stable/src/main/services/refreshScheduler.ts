@@ -55,6 +55,14 @@ class RefreshScheduler {
     }
 
     console.log(`[CACHE] Starting RefreshScheduler`);
+
+    if (useCoalescer) {
+      // External caller (timer coalescer) drives the interval
+      console.log(`[CACHE] RefreshScheduler using external timer coalescer`);
+      void this.performRefresh();
+      return;
+    }
+
     void this.performRefresh();
     this.refreshTimer = setInterval(() => {
       void this.performRefresh();
@@ -199,6 +207,11 @@ class RefreshScheduler {
     console.log(`[CACHE] Refresh interval updated: ${this.refreshIntervalMs}ms -> ${intervalMs}ms`);
     this.refreshIntervalMs = intervalMs;
 
+    if (useCoalescer) {
+      // Coalescer handles re-registration externally
+      return;
+    }
+
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = setInterval(() => {
@@ -207,6 +220,23 @@ class RefreshScheduler {
       this.refreshTimer.unref?.();
     }
   }
+}
+
+let useCoalescer = false;
+
+/**
+ * When set, RefreshScheduler relies on an external caller (the timer coalescer)
+ * to invoke performRefresh() instead of owning its own setInterval.
+ */
+export function setRefreshSchedulerUseCoalescer(enabled: boolean): void {
+  useCoalescer = enabled;
+}
+
+/**
+ * Returns whether the coalescer is driving the refresh schedule.
+ */
+export function isRefreshSchedulerUsingCoalescer(): boolean {
+  return useCoalescer;
 }
 
 export const refreshScheduler = new RefreshScheduler();

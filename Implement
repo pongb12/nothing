@@ -1,0 +1,61 @@
+# OpenNOW Windows PC Upgrade Plan
+
+## ~~1. Reliability / Crash / Reconnect / Thread Separation~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 1.1 | **Input thread separation from video** (#630) | Split `video_receiver_loop` and `input_sender_loop` into separate Rust threads with priority queuing via `crossbeam_channel`. | `native/opennow-streamer/src/runtime.rs` (created), `native/opennow-streamer/src/main.rs` (updated) | ✅ |
+| 1.2 | **Auto-reconnect + session-state recovery** (#212, #181) | Exponential backoff reconnect (max 5 attempts), save session context before disconnect, restore on reconnect. Standardized launch error envelope with actionable messages. | `src/main/session/sessionLifecycle.ts`, `src/main/signaling/signalingCoordinator.ts`, `src/shared/sessionError.ts` | ✅ |
+| 1.3 | **Video stall / resolution fallback hardening** | Decoder reconfiguration on resolution change mid-session. 5s stall detection triggers pipeline restart. Logs requested vs negotiated vs actual resolution. | `native/opennow-streamer/src/gstreamer_liveness.rs`, `native/opennow-streamer/src/gstreamer_pipeline.rs` | ✅ |
+| 1.4 | **Graceful native streamer crash recovery** | Native streamer crash mid-session now emits `native-streamer-crashed` event; coordinator replays offer SDP + queued ICE candidates for Chromium WebRTC fallback. | `src/main/nativeStreamer/manager.ts`, `src/main/signaling/signalingCoordinator.ts` | ✅ |
+
+## ~~2. Observability + Diagnostics~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 2.1 | **Real-time stream HUD overlay** | Toggle overlay (F12): FPS, bitrate, packet loss, jitter, RTT latency, codec, resolution, GPU decode time. Configurable position/opacity. | `src/renderer/src/components/StreamStatsHud.tsx`, `src/renderer/src/components/StreamView.tsx`, `src/shared/gfn.ts` | ✅ |
+| 2.2 | **Stream health dashboard** | New Settings tab (`StreamHealthTab.tsx`) showing per-session history: avg/max ping, jitter, loss %, codec used, resolution changes, duration. | `src/renderer/src/settings/StreamHealthTab.tsx` (created), `src/main/index.ts` (IPC handlers) | ✅ |
+| 2.3 | **Structured logging + one-click report** | Log file rotation (10MB/daily) to `%APPDATA%/OpenNOW/logs/`. "Report Issue" button auto-collects logs + anonymized config + system info -> prefilled GitHub issue. | `src/shared/logger.ts`, `src/main/index.ts`, `src/renderer/src/components/SettingsPage.tsx` | ✅ |
+| 2.4 | **Background timer coalescing audit** | Unified `TimerCoalescer` with 1s tick. All background timers (Discord 60s, session polling 2s, ad polling 30s, playtime 5min, updater 6hr) consolidated. Non-critical paused during streaming. | `src/main/services/timerCoalescer.ts` (created), `src/main/index.ts`, `src/main/services/refreshScheduler.ts` | ✅ |
+
+## ~~3. Performance~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 3.1 | **AV1 + HEVC enforcement** | Proper GStreamer caps for AV1 (`video/x-av1`), profile `main-10` for HDR. Force/priority codec based on GPU detection (RTX 40xx, Intel Arc, AMD RX 7000 -> AV1). | `native/opennow-streamer/src/caps.rs`, `src/shared/gfn.ts`, `src/main/settings.ts` | ✅ |
+| 3.2 | **WASAPI Exclusive audio backend** | Add WASAPI Exclusive mode support to native streamer for audio buffer <10ms. Config toggle in settings. | `native/opennow-streamer/src/audio.rs`, streamer pipeline | ✅ |
+| 3.3 | **Zero-copy D3D12 video path** | Extend existing zero-copy D3D11 support to D3D12 for RTX cards. Proper `ID3D12Device` interop. | `native/opennow-streamer/src/video/`, `src/main/nativeStreamer/manager.ts` | L |
+| 3.4 | **Adaptive bitrate (ABR)** | Consume WebRTC `getStats()` RTCP data. If jitter >30ms or loss >2%, reduce bitrate 10%/2s. If stable for 10s, increase. Configurable thresholds. | `src/main/signaling/`, `src/shared/gfn.ts`, settings | ✅ |
+| 3.5 | **Electron memory footprint reduction** | Apply Chromium flags: `--disable-renderer-backgrounding` (already set), review `backgroundThrottling` behavior, V8 code cache, GPU process isolation audit. | `src/main/index.ts`, `src/main/chromiumCommandLine.ts` | ✅ |
+| 3.6 | **Client-side upscaling (FSR/Anime4K)** | Add post-processing shader pipeline. FSR 1.0 or Anime4K to upscale 1080p->1440p/4K client-side, reducing bandwidth. Settings toggle. | `src/shared/gfn.ts` (video shader settings exist), `src/renderer/`, native streamer shader integration | ✅ |
+
+## ~~4. High-Impact Features~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 4.1 | **Controller remap + deadzone + calibration** | New `src/main/input/mapping.ts`: profile system (vendorId/productId -> mapping), per-axis deadzone, calibration wizard (raw stick -> circle plot). Rumble passthrough via NVST datachannel. Addresses #498, #205, #511. | `src/main/input/mapping.ts` (new), `src/renderer/` (UI), `src/shared/gfn.ts` | ✅ |
+| 4.2 | **Stream DVR buffer (ShadowPlay-like)** | 30-60s circular buffer in VRAM via native streamer. Hotkey (F12) exports last N seconds as MP4 (NVENC). Configurable buffer length, quality. | `native/opennow-streamer/src/recording.rs` (new), `src/main/media/`, `src/renderer/` (captures gallery updates) | ✅ |
+| 4.3 | **Custom protocol `opennow://`** | Register URL scheme on Windows. Parse game ID, region, codec prefs from URI. Direct launch from Playnite, Steam, Heroic, desktop shortcuts. | `src/main/index.ts`, `src/shared/directLaunch.ts`, electron-builder config (nsis protocol registration) | ✅ |
+| 4.4 | **Multi-account switcher** | `AccountManager` stores multiple session tokens. Dropdown quick-switch in header. No full re-auth needed. | `src/main/gfn/auth.ts`, `src/renderer/src/` (header UI), `src/shared/gfn.ts` | M |
+| 4.5 | **Discord Rich Presence enhancement** | Show game name, session duration, connected server region, queue position. Already has basic RPC -- extend with real-time data. | `src/main/discordPresence.ts`, `src/main/discordRpc.ts`, `src/main/index.ts` (DiscordStatusMonitor) | ✅ |
+
+## ~~5. UX Polish~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 5.1 | **Settings quick palette** | `Ctrl+K` or `Cmd+K` command palette to search and jump to any setting. Quick toggle for common settings (codec, bitrate, region). | `src/renderer/src/components/CommandPalette.tsx`, `src/renderer/src/components/SettingsPage.tsx` | ✅ |
+| 5.2 | **Stream status strip** | Persistent mini-bar showing: region, codec, native/web streamer, proxy status, last fallback reason. Visible during stream. | `src/renderer/src/components/StreamStatusStrip.tsx`, `src/renderer/src/components/StreamView.tsx` | ✅ |
+| 5.3 | **Error recovery with actionable guidance** | Map error codes -> localized user actions ("Switch region", "Lower resolution", "Disable native streamer"). Replace "Stream failed" with specific next steps. | `src/renderer/src/lib/sessionState.ts`, `src/renderer/src/lib/appTypes.ts`, `locales/en.json` | ✅ |
+| 5.4 | **Global hotkeys** | `Ctrl+Shift+O` open app, `Ctrl+Shift+R` reconnect, `Ctrl+Shift+M` mic, `Ctrl+Shift+S` screenshot (screenshot shortcut already exists -- extend set). | `src/main/services/globalHotkeys.ts`, `src/main/index.ts`, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/renderer/src/App.tsx` | ✅ |
+| 5.5 | **Virtualize catalog + library** | Replace flat lists with TanStack Virtual. Lazy-load cover images. Blur-up placeholders. Memoize heavy components. | `src/renderer/src/components/VirtualizedGameGrid.tsx` (created), `src/renderer/src/components/HomePage.tsx`, `src/renderer/src/components/LibraryPage.tsx`, `src/renderer/src/styles.css` | ✅ |
+| 5.6 | **Session reconnect progress UI** | Show "Reconnecting (attempt 2/5)..." with progress bar and "Force restart" button. | `src/renderer/src/components/StreamLoading.tsx`, `src/renderer/src/App.tsx` | ✅ |
+
+## ~~6. CI / Security / Platform Tuning~~ ✅ COMPLETED
+
+| # | Task | Detail | Key Files | Est. |
+|---|---|---|---|---|
+| 6.1 | **Windows Game Mode integration** | Settings toggle to enable Windows Game Mode during stream. PowerShell-based enable/disable via IPC. | `src/main/services/gameMode.ts` (created), `src/main/settings.ts`, `src/main/index.ts`, `src/shared/ipc.ts` | ✅ |
+| 6.2 | **HiDPI auto-scaling + multi-monitor** | Setting to select which monitor to stream on; BrowserWindow x/y positioned on target display. | `src/main/index.ts` (BrowserWindow config via `screen`), `src/main/settings.ts` | ✅ |
+| 6.3 | **Disable fullscreen optimizations** (Win 11) | Optional `--disable-fullscreen-optimizations` flag for better alt-tab behavior. Setting toggle in UI + Chromium command line. | `src/main/chromiumCommandLine.ts`, `src/main/settings.ts`, `src/renderer/` (UI toggle) | ✅ |
+| 6.4 | **CI matrix for Windows** | `auto-build.yml` builds x64 + arm64 with lint, typecheck, audit jobs. Dependabot config for npm/cargo/actions. CycloneDX SBOM generation. | `.github/workflows/auto-build.yml` (created), `.github/dependabot.yml` (created) | ✅ |
+| 6.5 | **Security hardening** | Certificate pinning framework via `session.setCertificateVerifyProc()`. Token encryption via `safeStorage`. `contextIsolation: true` (already set), `sandbox` changed to `true`. | `src/main/services/certPinning.ts` (created), `src/main/services/credentialManager.ts` (created), `src/main/index.ts` | ✅ |

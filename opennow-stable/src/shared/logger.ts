@@ -11,6 +11,18 @@ export interface LogEntry {
   args: unknown[];
 }
 
+export interface StructuredLogEntry extends LogEntry {
+  module?: string;
+  function?: string;
+  sessionId?: string;
+}
+
+export interface LogRotatorOptions {
+  maxSizeBytes: number;
+  maxFiles: number;
+  logDir: string;
+}
+
 /** Maximum number of log entries to keep in memory */
 const MAX_LOG_ENTRIES = 5000;
 
@@ -19,19 +31,19 @@ const SENSITIVE_PATTERNS = [
   // Email addresses
   { pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, replacement: "[Redacted for privacy]" },
   // Authorization tokens (GFNJWT, Bearer, etc.)
-  { pattern: /Authorization["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]+\s+[a-zA-Z0-9_\-]+/gi, replacement: 'Authorization: [Redacted for privacy]' },
+  { pattern: /Authorization["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]+\s+[a-zA-Z0-9_-]+/gi, replacement: 'Authorization: [Redacted for privacy]' },
   // JWT tokens (three base64url parts separated by dots)
-  { pattern: /[a-zA-Z0-9_\-]{10,}\.[a-zA-Z0-9_\-]{10,}\.[a-zA-Z0-9_\-]{10,}/g, replacement: "[Redacted for privacy]" },
+  { pattern: /[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}/g, replacement: "[Redacted for privacy]" },
   // Client tokens, access tokens
-  { pattern: /client[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]{20,}/gi, replacement: 'client_token: [Redacted for privacy]' },
-  { pattern: /access[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]{20,}/gi, replacement: 'access_token: [Redacted for privacy]' },
-  { pattern: /refresh[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]{20,}/gi, replacement: 'refresh_token: [Redacted for privacy]' },
+  { pattern: /client[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'client_token: [Redacted for privacy]' },
+  { pattern: /access[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'access_token: [Redacted for privacy]' },
+  { pattern: /refresh[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'refresh_token: [Redacted for privacy]' },
   // Session IDs (UUID-like)
   { pattern: /session[_-]?id["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, replacement: 'session_id: [Redacted for privacy]' },
   // Passwords
   { pattern: /password["']?\s*[:=]\s*["']?[^\s"']{4,}/gi, replacement: 'password: [Redacted for privacy]' },
   // API keys
-  { pattern: /api[_-]?key["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]{16,}/gi, replacement: 'api_key: [Redacted for privacy]' },
+  { pattern: /api[_-]?key["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{16,}/gi, replacement: 'api_key: [Redacted for privacy]' },
   // Credential/secret
   { pattern: /credential["']?\s*[:=]\s*["']?[^\s"']{8,}/gi, replacement: 'credential: [Redacted for privacy]' },
   { pattern: /secret["']?\s*[:=]\s*["']?[^\s"']{8,}/gi, replacement: 'secret: [Redacted for privacy]' },
@@ -43,7 +55,7 @@ const SENSITIVE_PATTERNS = [
   // User IDs that look like UUIDs
   { pattern: /user[_-]?id["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, replacement: 'user_id: [Redacted for privacy]' },
   // OAuth codes
-  { pattern: /code["']?\s*[:=]\s*["']?[a-zA-Z0-9_\-]{20,}/gi, replacement: 'code: [Redacted for privacy]' },
+  { pattern: /code["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'code: [Redacted for privacy]' },
   // Peer names/IDs in signaling
   { pattern: /peer[_-]?name["']?\s*[:=]\s*["']?peer-\d+/gi, replacement: 'peer_name: [Redacted for privacy]' },
 ];
@@ -96,15 +108,49 @@ export function createRedactedLogExport(entries: LogEntry[]): string {
 }
 
 /**
- * Logger class that captures console output
+ * Format a structured log entry as JSON string
+ */
+export function formatStructuredLogEntry(entry: StructuredLogEntry): string {
+  return JSON.stringify(entry);
+}
+
+/**
+ * Logger class that captures console output with optional structured context
  */
 export class LogCapture {
+  private static fileLogRotator: { write(entry: LogEntry | StructuredLogEntry): void } | null = null;
+
+  static setFileLogRotator(rotator: { write(entry: LogEntry | StructuredLogEntry): void } | null): void {
+    LogCapture.fileLogRotator = rotator;
+  }
+
   private entries: LogEntry[] = [];
   private originalConsole: Partial<typeof console> | null = null;
   private processName: string;
+  private moduleContext: string = "";
+  private functionContext: string = "";
+  private sessionIdContext: string = "";
 
   constructor(processName: string) {
     this.processName = processName;
+  }
+
+  setModuleContext(module: string): void {
+    this.moduleContext = module;
+  }
+
+  setFunctionContext(func: string): void {
+    this.functionContext = func;
+  }
+
+  setSessionId(sessionId: string): void {
+    this.sessionIdContext = sessionId;
+  }
+
+  clearContext(): void {
+    this.moduleContext = "";
+    this.functionContext = "";
+    this.sessionIdContext = "";
   }
 
   /**
@@ -112,6 +158,13 @@ export class LogCapture {
    */
   getEntries(): LogEntry[] {
     return [...this.entries];
+  }
+
+  /**
+   * Get structured entries
+   */
+  getStructuredEntries(): StructuredLogEntry[] {
+    return this.entries.map((e) => this.toStructured(e));
   }
 
   /**
@@ -128,19 +181,36 @@ export class LogCapture {
     return this.entries.length;
   }
 
+  private toStructured(entry: LogEntry): StructuredLogEntry {
+    return {
+      ...entry,
+      module: this.moduleContext || undefined,
+      function: this.functionContext || undefined,
+      sessionId: this.sessionIdContext || undefined,
+    };
+  }
+
   /**
    * Add a log entry directly
    */
   addEntry(level: LogEntry["level"], prefix: string, message: string, args: unknown[]): void {
-    const entry: LogEntry = {
+    const entry: StructuredLogEntry = {
       timestamp: Date.now(),
       level,
       prefix,
       message,
       args,
+      module: this.moduleContext || undefined,
+      function: this.functionContext || undefined,
+      sessionId: this.sessionIdContext || undefined,
     };
 
     this.entries.push(entry);
+
+    // Write to file rotator if available
+    if (LogCapture.fileLogRotator) {
+      void LogCapture.fileLogRotator.write(entry);
+    }
 
     // Keep log size bounded
     if (this.entries.length > MAX_LOG_ENTRIES) {

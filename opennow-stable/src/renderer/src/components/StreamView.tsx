@@ -7,7 +7,8 @@ import SideBar from "./SideBar";
 import { SessionStartedSplash } from "./SessionStartedSplash";
 import { StreamStatsHud } from "./StreamStatsHud";
 import type { StreamDiagnosticsStore } from "../utils/streamDiagnosticsStore";
-import { useStreamDiagnosticsSelector } from "../utils/streamDiagnosticsStore";
+import { useStreamDiagnosticsSelector, useStreamDiagnosticsStore } from "../utils/streamDiagnosticsStore";
+import { getStreamHealthSummary } from "../utils/streamHealthSummary";
 import type { MicState } from "../gfn/microphoneManager";
 import { getStoreDisplayName, getStoreIconComponent } from "./GameCard";
 import { RemainingPlaytimeIndicator, SessionElapsedIndicator } from "./ElapsedSessionIndicators";
@@ -16,6 +17,7 @@ import { DEFAULT_VIDEO_SHADER_SETTINGS } from "@shared/gfn";
 import { VideoShaderPipeline } from "../gfn/videoShaderPipeline";
 import { formatShortcutForDisplay, isShortcutMatch, normalizeShortcut, shortcutFromKeyboardEvent } from "../shortcuts";
 import { addStreamShortcutActionListener } from "../streamShortcutActions";
+import { StreamStatusStrip } from "./StreamStatusStrip";
 import { useMicMeter } from "../hooks/useMicMeter";
 import { formatElapsed } from "../utils/timeFormat";
 import { useTranslation } from "../i18n";
@@ -40,6 +42,7 @@ interface StreamViewProps {
     toggleMicrophone?: string;
     screenshot: string;
     recording: string;
+    toggleHud: string;
   };
   hideStreamButtons?: boolean;
   serverRegion?: string;
@@ -91,6 +94,7 @@ interface StreamViewProps {
   allowEscapeToExitFullscreen?: boolean;
   videoShader: VideoShaderSettings;
   onVideoShaderChange: (value: VideoShaderSettings) => void;
+  sessionProxyUrl?: string;
 }
 
 
@@ -118,6 +122,17 @@ function formatSessionTimeRemaining(value: number | null): string | null {
     return null;
   }
   return formatElapsed(value);
+}
+
+function StreamHealthChip({ diagnosticsStore }: { diagnosticsStore: StreamDiagnosticsStore }): JSX.Element | null {
+  const stats = useStreamDiagnosticsStore(diagnosticsStore);
+  const summary = getStreamHealthSummary(stats);
+  return (
+    <div className={`sv-health-chip sv-health-chip--${summary.tier}`} title={`Stream health: ${summary.label}`}>
+      <span className="sv-health-chip-dot" />
+      <span>{summary.label}</span>
+    </div>
+  );
 }
 
 type MicBadgeState = {
@@ -434,7 +449,6 @@ export function StreamView({
   onMouseSensitivityChange,
   mouseAcceleration,
   onMouseAccelerationChange,
-  onRequestPointerLock,
   onReleasePointerLock,
   onNativeInputPaused,
   microphoneMode,
@@ -449,6 +463,7 @@ export function StreamView({
   className,
   videoShader,
   onVideoShaderChange,
+  sessionProxyUrl,
 }: StreamViewProps): JSX.Element {
   const { t } = useTranslation();
   const [showHints, setShowHints] = useState(true);
@@ -565,20 +580,6 @@ export function StreamView({
   const handleFullscreenToggle = useCallback(() => {
     onToggleFullscreen();
   }, [onToggleFullscreen]);
-
-  const handlePointerLockToggle = useCallback(() => {
-    if (isPointerLocked) {
-      if (onReleasePointerLock) {
-        onReleasePointerLock();
-        return;
-      }
-      document.exitPointerLock();
-      return;
-    }
-    if (onRequestPointerLock) {
-      onRequestPointerLock();
-    }
-  }, [isPointerLocked, onReleasePointerLock, onRequestPointerLock]);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowHints(false), 5000);
@@ -2150,6 +2151,10 @@ export function StreamView({
         </div>
       )}
 
+      {!isConnecting && (
+        <StreamHealthChip diagnosticsStore={diagnosticsStore} />
+      )}
+
       {streamWarning && !isConnecting && !exitPrompt.open && (
         <div
           className={`sv-time-warning sv-time-warning--${streamWarning.tone}`}
@@ -2276,6 +2281,7 @@ export function StreamView({
       {showHints && !isConnecting && (
         <div className="sv-hints">
           <div className="sv-hint"><kbd>{shortcuts.toggleStats}</kbd><span>Stats</span></div>
+          <div className="sv-hint"><kbd>{shortcuts.toggleHud}</kbd><span>HUD</span></div>
           <div className="sv-hint"><kbd>{shortcuts.togglePointerLock}</kbd><span>Mouse lock</span></div>
           <div className="sv-hint"><kbd>{shortcuts.toggleFullscreen}</kbd><span>Full screen</span></div>
           <div className="sv-hint"><kbd>{shortcuts.stopStream}</kbd><span>Stop</span></div>
@@ -2283,6 +2289,15 @@ export function StreamView({
           {shortcuts.toggleMicrophone && <div className="sv-hint"><kbd>{shortcuts.toggleMicrophone}</kbd><span>Mic</span></div>}
         </div>
       )}
+
+      {/* Stream status strip (bottom-center, persistent) */}
+      <StreamStatusStrip
+        diagnosticsStore={diagnosticsStore}
+        serverRegion={serverRegion}
+        gstreamerEnabled={gstreamerEnabled}
+        sessionProxyUrl={sessionProxyUrl}
+        isConnecting={isConnecting}
+      />
 
       {/* Game title (bottom-center, fades) */}
       <StreamTitleBar

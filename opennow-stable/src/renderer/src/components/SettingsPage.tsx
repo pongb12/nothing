@@ -1,4 +1,4 @@
-import { Globe, Check, Search, X, Loader, Zap, Mic, FileDown, Wifi, Trash2, Heart, Users, ExternalLink, Monitor, Keyboard, Download, RefreshCcw, Info, Cpu, AlertTriangle, MapPin, ScanLine, Gauge, Film, SlidersHorizontal, HardDrive, Sparkles } from "lucide-react";
+import { Globe, Check, Search, X, Loader, Zap, Mic, FileDown, Wifi, Trash2, Heart, Users, ExternalLink, Monitor, Keyboard, RefreshCcw, Info, Cpu, AlertTriangle, MapPin, ScanLine, Gauge, Film, SlidersHorizontal, HardDrive, Sparkles, Bug } from "lucide-react";
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import type { JSX } from "react";
 
@@ -12,13 +12,11 @@ import type {
   SubscriptionInfo,
   VideoAccelerationPreference,
   MicrophoneMode,
-  PingResult,
   GameLanguage,
   MicrophonePermissionResult,
   ThankYouDataResult,
   ThankYouContributor,
   ThankYouSupporter,
-  AppUpdaterState,
   NativeStreamerStatus,
   NativeVideoBackendCapability,
   NativeVideoBackendPreference,
@@ -30,11 +28,11 @@ import {
   isNativeStreamerSupportedPlatform,
   NATIVE_STREAMER_WINDOWS_ONLY_MESSAGE,
   colorQualityRequiresHevc,
+  type UpscaleMode,
   expandEntitledStreamResolutions,
   getSafeFallbackEntitledResolutions,
   keyboardLayoutOptions,
   resolveEntitledStreamProfile,
-  USER_FACING_COLOR_QUALITY_OPTIONS,
   USER_FACING_VIDEO_CODEC_OPTIONS,
 } from "@shared/gfn";
 import { isZortosCommunityProxyUrl, ZORTOS_GITHUB_SPONSORS_URL } from "@shared/communityProxy";
@@ -48,6 +46,11 @@ import {
   saveStoredRegionPingResults,
 } from "../utils/pingResultsStorage";
 import { SelectDropdown } from "./ui/SelectDropdown";
+import { detectGpuVendor, type GpuVendor } from "../utils/gpuDetector";
+import { StreamHealthTab } from "../settings/StreamHealthTab";
+import { CommandPalette } from "./CommandPalette";
+import { ChangelogModal } from "./ChangelogModal";
+import { CHANGELOG } from "../lib/changelog";
 
 interface SettingsPageProps {
   settings: Settings;
@@ -59,7 +62,7 @@ interface SettingsPageProps {
   onClose: () => void;
   focusSection?: SettingsSectionId;
   /** Called when the user clicks "What's new" in the About section */
-  onOpenWhatsNew?: () => void;
+
 }
 
 type SettingsNavItem = {
@@ -77,7 +80,7 @@ type ThanksLoadState = "idle" | "loading" | "loaded" | "error";
 type StorageResetState = "idle" | "resetting" | "success" | "error";
 type GameAccountBusyAction = "link" | "unlink" | "resync";
 
-type SettingsSectionId = "account" | "stream" | "native-streamer" | "game" | "audio" | "input" | "interface" | "about" | "thanks";
+type SettingsSectionId = "account" | "stream" | "native-streamer" | "game" | "audio" | "input" | "interface" | "about" | "thanks" | "stream-health";
 type SettingsSearchScopeId =
   | "account-storage"
   | "stream-region"
@@ -89,7 +92,8 @@ type SettingsSearchScopeId =
   | "input"
   | "interface"
   | "about"
-  | "thanks";
+  | "thanks"
+  | "stream-health";
 
 const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly string[]> = {
   "account-storage": [
@@ -243,6 +247,7 @@ const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly string
     "overlay",
     "library",
     "fullscreen",
+    "fullscreen optimizations",
     "discord",
     "rich presence",
     "poster",
@@ -256,9 +261,15 @@ const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly string
     "controller",
     "gamepad",
     "big picture",
+    "game mode",
+    "windows game mode",
+    "monitor",
+    "display",
+    "alt-tab",
   ],
   about: ["about", "update", "version", "logs", "cache", "download"],
   thanks: ["thanks", "contributors", "supporters", "sponsors", "community"],
+  "stream-health": ["health", "stream health", "session history", "diagnostics", "ping history", "network stats"],
 };
 
 const POSTER_SIZE_MIN = 75;
@@ -291,17 +302,6 @@ const nativeVideoBackendOptions: { value: NativeVideoBackendPreference; label: s
 
 const APP_LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
-  es: "Español",
-  fr: "Français",
-  de: "Deutsch",
-  ja: "日本語",
-  zh: "中文",
-  pl: "Polski",
-  ru: "Русский",
-  tr: "Türkçe",
-  ko: "한국어",
-  nl: "Nederlands",
-  ro: "Română",
   vi: "Tiếng Việt",
 };
 
@@ -351,16 +351,16 @@ function getAvailableNativeCodecLabels(backend: NativeVideoBackendCapability | u
     .map((codec) => formatNativeVideoCodec(codec.codec)) ?? [];
 }
 
-function formatGstreamerRuntimeLabel(status: NativeStreamerStatus | null): string {
+function formatGstreamerRuntimeLabel(status: NativeStreamerStatus | null, t: (key: string) => string): string {
   switch (status?.gstreamerRuntime.source) {
     case "bundled":
-      return status.gstreamerAvailable ? "Bundled Runtime Used" : "Bundled Runtime Found";
+      return status.gstreamerAvailable ? t("settings.nativeStreamer.runtimeBundledUsed") : t("settings.nativeStreamer.runtimeBundledFound");
     case "system":
-      return "System Runtime";
+      return t("settings.nativeStreamer.runtimeSystem");
     case "missing":
-      return "Runtime Missing";
+      return t("settings.nativeStreamer.runtimeMissing");
     default:
-      return "Runtime Unknown";
+      return t("settings.nativeStreamer.runtimeUnknown");
   }
 }
 
@@ -425,7 +425,6 @@ const STATIC_FPS_PRESETS: FpsPreset[] = [
 
 const isMac = navigator.platform.toLowerCase().includes("mac");
 const isWindows = isNativeStreamerSupportedPlatform(`${navigator.platform} ${navigator.userAgent}`);
-const shortcutExamples = "Examples: F3, Ctrl+Shift+Q, Ctrl+Shift+K";
 const shortcutDefaults = {
   shortcutToggleStats: "F3",
   shortcutTogglePointerLock: "F8",
@@ -435,6 +434,7 @@ const shortcutDefaults = {
   shortcutToggleMicrophone: "Ctrl+Shift+M",
   shortcutScreenshot: "F11",
   shortcutToggleRecording: "F12",
+  shortcutToggleHud: "F4",
 } as const;
 
 /** Canonical shortcut for toggling the stream sidebar (must match StreamView key handler). */
@@ -459,19 +459,20 @@ function getShortcutConflictMessage(
   editingKey: ShortcutSettingKey,
   candidateCanonical: string,
   currentSettings: Settings,
+  t: (key: string) => string,
 ): string | null {
   const sidebarShortcuts = SIDEBAR_TOGGLE_SHORTCUT_ALIASES
     .map((value) => normalizeShortcut(value))
     .filter((parsed) => parsed.valid)
     .map((parsed) => parsed.canonical);
   if (sidebarShortcuts.includes(candidateCanonical)) {
-    return "Shortcut conflicts with the settings sidebar toggle.";
+    return t("settings.input.shortcutConflictSidebar");
   }
   for (const key of SHORTCUT_SETTING_KEYS) {
     if (key === editingKey) continue;
     const parsed = normalizeShortcut(currentSettings[key]);
     if (parsed.valid && parsed.canonical === candidateCanonical) {
-      return "Shortcut conflicts with another binding.";
+      return t("settings.input.shortcutConflictBinding");
     }
   }
   return null;
@@ -483,16 +484,16 @@ const microphoneModeOptions: Array<{ value: MicrophoneMode; label: string }> = [
   { value: "voice-activity", label: "Voice Activity" },
 ];
 
-function getMicrophonePermissionError(result: MicrophonePermissionResult): string {
+function getMicrophonePermissionError(result: MicrophonePermissionResult, t: (key: string) => string): string {
   switch (result.status) {
     case "denied":
-      return "Microphone access was denied. Enable microphone access for OpenNOW in System Settings → Privacy & Security → Microphone.";
+      return t("settings.audio.permissionDenied");
     case "restricted":
-      return "Microphone access is restricted by macOS and cannot be enabled from OpenNOW.";
+      return t("settings.audio.permissionRestricted");
     case "unknown":
-      return "Unable to determine microphone permission status. Check macOS microphone privacy settings for OpenNOW.";
+      return t("settings.audio.permissionUnknown");
     default:
-      return "Microphone access is not available.";
+      return t("settings.audio.permissionUnavailable");
   }
 }
 
@@ -645,19 +646,6 @@ function loadCachedEntitledResolutions(): EntitledResolutionsCache | null {
   }
 }
 
-function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let size = value;
-  let unitIndex = 0;
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-  const digits = size >= 100 || unitIndex === 0 ? 0 : size >= 10 ? 1 : 2;
-  return `${size.toFixed(digits)} ${units[unitIndex]}`;
-}
-
 function formatStorageGb(value: number | undefined): string | null {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return null;
@@ -666,38 +654,6 @@ function formatStorageGb(value: number | undefined): string | null {
   const rounded = Math.round(value * 10) / 10;
   const display = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
   return `${display} GB`;
-}
-
-function formatUpdaterTimestamp(value?: number): string | null {
-  if (!value) return null;
-  try {
-    return new Date(value).toLocaleString();
-  } catch {
-    return null;
-  }
-}
-
-function getUpdaterBadgeLabel(state: AppUpdaterState): string {
-  switch (state.status) {
-    case "disabled":
-      return "Packaged builds only";
-    case "idle":
-      return "Idle";
-    case "checking":
-      return "Checking";
-    case "available":
-      return "Update available";
-    case "not-available":
-      return "Up to date";
-    case "downloading":
-      return "Downloading";
-    case "downloaded":
-      return "Ready to install";
-    case "error":
-      return "Error";
-    default:
-      return "Idle";
-  }
 }
 
 function formatGameAccountSyncDate(value: string | undefined): string | null {
@@ -715,9 +671,21 @@ function saveCachedEntitledResolutions(cache: EntitledResolutionsCache): void {
   }
 }
 
+/* ── Upscale Mode helpers ─────────────────────────────────────────── */
+
+const upscaleOptions: { value: string; label: string; comingSoon: boolean; tooltip: string }[] = [
+  { value: "native", label: "Native", comingSoon: false, tooltip: "No additional upscaling. The stream is rendered at its native resolution." },
+  { value: "fsr", label: "FSR", comingSoon: false, tooltip: "AMD FidelityFX Super Resolution 1.0 — spatial upscaler that sharpens edges and reduces aliasing." },
+  { value: "anime4k", label: "Anime4K", comingSoon: false, tooltip: "Anime4K — luminance-aware upscaling optimized for animated content." },
+];
+
+function upscaleLabel(mode: string): string {
+  return upscaleOptions.find((o) => o.value === mode)?.label ?? mode;
+}
+
 /* ── Component ────────────────────────────────────────────────────── */
 
-export function SettingsPage({ settings, regions, onSettingChange, codecResults, codecTesting, onRunCodecTest, onClose, focusSection, onOpenWhatsNew }: SettingsPageProps): JSX.Element {
+export function SettingsPage({ settings, regions, onSettingChange, codecResults, codecTesting, onRunCodecTest, onClose, focusSection }: SettingsPageProps): JSX.Element {
   const { locale, availableLocales, setLocale, t } = useTranslation();
   const [savedIndicator, setSavedIndicator] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>("stream");
@@ -804,6 +772,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   const [toggleMicrophoneInput, setToggleMicrophoneInput] = useState(settings.shortcutToggleMicrophone);
   const [screenshotInput, setScreenshotInput] = useState(settings.shortcutScreenshot);
   const [recordingInput, setRecordingInput] = useState(settings.shortcutToggleRecording);
+  const [toggleHudInput, setToggleHudInput] = useState(settings.shortcutToggleHud);
   const [toggleStatsError, setToggleStatsError] = useState<string | null>(null);
   const [togglePointerLockError, setTogglePointerLockError] = useState<string | null>(null);
   const [toggleFullscreenError, setToggleFullscreenError] = useState<string | null>(null);
@@ -812,6 +781,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   const [toggleMicrophoneError, setToggleMicrophoneError] = useState<string | null>(null);
   const [screenshotError, setScreenshotError] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [toggleHudError, setToggleHudError] = useState<string | null>(null);
 
   const [keyboardLayoutDropdownOpen, setKeyboardLayoutDropdownOpen] = useState(false);
   const keyboardLayoutDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -827,9 +797,23 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
 
   const [resolutionDropdownOpen, setResolutionDropdownOpen] = useState(false);
   const resolutionDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const [upscaleDropdownOpen, setUpscaleDropdownOpen] = useState(false);
+  const upscaleDropdownRef = useRef<HTMLDivElement | null>(null);
+  const [gpuVendor, setGpuVendor] = useState<GpuVendor>("unknown");
+
+  useEffect(() => {
+    setGpuVendor(detectGpuVendor());
+  }, []);
+
+  const recommendedUpscaleMode = gpuVendor === "nvidia" || gpuVendor === "amd" || gpuVendor === "intel-arc"
+    ? "fsr"
+    : "native";
+
   const [settingsSearch, setSettingsSearch] = useState("");
   const settingsSearchShowsAll = settingsSearch.trim().length > 0;
   const settingsContentRef = useRef<HTMLDivElement | null>(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
   useEffect(() => {
     settingsContentRef.current?.scrollTo({ top: 0 });
@@ -866,16 +850,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     () => settings.sessionProxyEnabled && isZortosCommunityProxyUrl(settings.sessionProxyUrl),
     [settings.sessionProxyEnabled, settings.sessionProxyUrl],
   );
-  const [updaterState, setUpdaterState] = useState<AppUpdaterState>({
-    status: "idle",
-    currentVersion: "0.0.0",
-    currentDisplayVersion: "0.0.0",
-    updateSource: "github-releases",
-    canCheck: false,
-    canDownload: false,
-    canInstall: false,
-    isPackaged: false,
-  });
+  const [showChangelog, setShowChangelog] = useState(false);
 
   // Dynamic entitled resolutions from MES API
   const [entitledResolutions, setEntitledResolutions] = useState<EntitledResolution[]>([]);
@@ -923,29 +898,6 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   useEffect(() => {
     setRecordingInput(settings.shortcutToggleRecording);
   }, [settings.shortcutToggleRecording]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    void window.openNow.getUpdaterState().then((state) => {
-      if (!cancelled) {
-        setUpdaterState(state);
-      }
-    }).catch((error) => {
-      console.warn("[Settings] Failed to load updater state:", error);
-    });
-
-    const unsubscribe = window.openNow.onUpdaterStateChanged((state) => {
-      if (!cancelled) {
-        setUpdaterState(state);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, []);
 
   const refreshNativeStreamerStatus = useCallback(async () => {
     if (!isWindows) {
@@ -1094,15 +1046,6 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     [effectiveEntitledResolutions, settings.fps, settings.resolution],
   );
   const posterSizePercent = Math.round(settings.posterSizeScale * 100);
-  const updaterLastCheckedLabel = useMemo(() => formatUpdaterTimestamp(updaterState.lastCheckedAt), [updaterState.lastCheckedAt]);
-  const updaterProgressPercent = updaterState.progress ? Math.max(0, Math.min(100, Math.round(updaterState.progress.percent))) : 0;
-  const updaterProgressLabel = updaterState.progress
-    ? `${formatBytes(updaterState.progress.transferred)} / ${formatBytes(updaterState.progress.total || updaterState.progress.transferred)}`
-    : null;
-  const updaterDownloadRateLabel = updaterState.progress?.bytesPerSecond
-    ? `${formatBytes(updaterState.progress.bytesPerSecond)}/s`
-    : null;
-  const updaterBadgeLabel = useMemo(() => getUpdaterBadgeLabel(updaterState), [updaterState]);
   const persistentStorage = subscriptionInfo?.storageAddon;
   const persistentStorageSizeGb = typeof persistentStorage?.sizeGb === "number" ? persistentStorage.sizeGb : null;
   const persistentStorageUsedGb = typeof persistentStorage?.usedGb === "number" ? persistentStorage.usedGb : null;
@@ -1580,7 +1523,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
 
           if (permission.isMacOs && !permission.granted) {
             setMicrophoneDevices([]);
-            setMicrophonePermissionError(getMicrophonePermissionError(permission));
+            setMicrophonePermissionError(getMicrophonePermissionError(permission, t));
             return;
           }
         }
@@ -1731,6 +1674,9 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       if (resolutionDropdownRef.current && !resolutionDropdownRef.current.contains(target)) {
         setResolutionDropdownOpen(false);
       }
+      if (upscaleDropdownRef.current && !upscaleDropdownRef.current.contains(target)) {
+        setUpscaleDropdownOpen(false);
+      }
     };
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -1750,6 +1696,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         case "shortcutToggleMicrophone": setToggleMicrophoneError(msg); break;
         case "shortcutScreenshot": setScreenshotError(msg); break;
         case "shortcutToggleRecording": setRecordingError(msg); break;
+        case "shortcutToggleHud": setToggleHudError(msg); break;
       }
       return;
     }
@@ -1766,11 +1713,12 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         case "shortcutToggleMicrophone": setToggleMicrophoneError(msg); break;
         case "shortcutScreenshot": setScreenshotError(msg); break;
         case "shortcutToggleRecording": setRecordingError(msg); break;
+        case "shortcutToggleHud": setToggleHudError(msg); break;
       }
       return;
     }
 
-    const conflict = getShortcutConflictMessage(key, normalized.canonical, settings);
+    const conflict = getShortcutConflictMessage(key, normalized.canonical, settings, t);
     if (conflict) {
       switch (key) {
         case "shortcutToggleStats": setToggleStatsError(conflict); break;
@@ -1781,6 +1729,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         case "shortcutToggleMicrophone": setToggleMicrophoneError(conflict); break;
         case "shortcutScreenshot": setScreenshotError(conflict); break;
         case "shortcutToggleRecording": setRecordingError(conflict); break;
+        case "shortcutToggleHud": setToggleHudError(conflict); break;
       }
       return;
     }
@@ -1794,6 +1743,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       case "shortcutToggleMicrophone": setToggleMicrophoneError(null); break;
       case "shortcutScreenshot": setScreenshotError(null); break;
       case "shortcutToggleRecording": setRecordingError(null); break;
+      case "shortcutToggleHud": setToggleHudError(null); break;
     }
 
     switch (key) {
@@ -1805,6 +1755,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       case "shortcutToggleMicrophone": setToggleMicrophoneInput(normalized.canonical); break;
       case "shortcutScreenshot": setScreenshotInput(normalized.canonical); break;
       case "shortcutToggleRecording": setRecordingInput(normalized.canonical); break;
+      case "shortcutToggleHud": setToggleHudInput(normalized.canonical); break;
     }
 
     if (settings[key] !== normalized.canonical) {
@@ -1813,7 +1764,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   };
 
   const applyShortcutCapture = (key: ShortcutSettingKey, canonical: string): void => {
-    const conflict = getShortcutConflictMessage(key, canonical, settings);
+    const conflict = getShortcutConflictMessage(key, canonical, settings, t);
     if (conflict) {
       switch (key) {
         case "shortcutToggleStats": setToggleStatsError(conflict); break;
@@ -1824,6 +1775,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         case "shortcutToggleMicrophone": setToggleMicrophoneError(conflict); break;
         case "shortcutScreenshot": setScreenshotError(conflict); break;
         case "shortcutToggleRecording": setRecordingError(conflict); break;
+        case "shortcutToggleHud": setToggleHudError(conflict); break;
       }
       return;
     }
@@ -1837,6 +1789,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       case "shortcutToggleMicrophone": setToggleMicrophoneError(null); break;
       case "shortcutScreenshot": setScreenshotError(null); break;
       case "shortcutToggleRecording": setRecordingError(null); break;
+      case "shortcutToggleHud": setToggleHudError(null); break;
     }
 
     switch (key) {
@@ -1848,6 +1801,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       case "shortcutToggleMicrophone": setToggleMicrophoneInput(canonical); break;
       case "shortcutScreenshot": setScreenshotInput(canonical); break;
       case "shortcutToggleRecording": setRecordingInput(canonical); break;
+      case "shortcutToggleHud": setToggleHudInput(canonical); break;
     }
 
     if (settings[key] !== canonical) {
@@ -1893,6 +1847,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         case "shortcutToggleMicrophone": setToggleMicrophoneError(msg); break;
         case "shortcutScreenshot": setScreenshotError(msg); break;
         case "shortcutToggleRecording": setRecordingError(msg); break;
+        case "shortcutToggleHud": setToggleHudError(msg); break;
       }
       return;
     }
@@ -1908,7 +1863,8 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       && settings.shortcutToggleAntiAfk === shortcutDefaults.shortcutToggleAntiAfk
       && settings.shortcutToggleMicrophone === shortcutDefaults.shortcutToggleMicrophone
       && settings.shortcutScreenshot === shortcutDefaults.shortcutScreenshot
-      && settings.shortcutToggleRecording === shortcutDefaults.shortcutToggleRecording,
+      && settings.shortcutToggleRecording === shortcutDefaults.shortcutToggleRecording
+      && settings.shortcutToggleHud === shortcutDefaults.shortcutToggleHud,
     [
       settings.shortcutToggleStats,
       settings.shortcutTogglePointerLock,
@@ -1918,6 +1874,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       settings.shortcutToggleMicrophone,
       settings.shortcutScreenshot,
       settings.shortcutToggleRecording,
+      settings.shortcutToggleHud,
     ]
   );
 
@@ -1930,6 +1887,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     setToggleMicrophoneInput(shortcutDefaults.shortcutToggleMicrophone);
     setScreenshotInput(shortcutDefaults.shortcutScreenshot);
     setRecordingInput(shortcutDefaults.shortcutToggleRecording);
+    setToggleHudInput(shortcutDefaults.shortcutToggleHud);
     setToggleStatsError(null);
     setTogglePointerLockError(null);
     setToggleFullscreenError(null);
@@ -1938,6 +1896,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     setToggleMicrophoneError(null);
     setScreenshotError(null);
     setRecordingError(null);
+    setToggleHudError(null);
 
     for (const key of SHORTCUT_SETTING_KEYS) {
       const value = shortcutDefaults[key];
@@ -2000,7 +1959,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     } catch (error) {
       console.error("[SettingsPage] Failed to start thanks data request:", error);
       setThanksData(null);
-      setThanksFetchError("Unable to load community acknowledgements right now.");
+      setThanksFetchError(t("settings.thanks.communityLoadError"));
       setThanksLoadState("error");
       return;
     }
@@ -2016,12 +1975,12 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         setThanksData(data);
         setThanksLoadState("loaded");
       },
-      (error) => {
+      (_error) => {
         if (!thanksMountedRef.current || requestId !== thanksRequestIdRef.current) {
           return;
         }
         setThanksData(null);
-        setThanksFetchError("Unable to load community acknowledgements right now.");
+        setThanksFetchError(t("settings.thanks.communityLoadError"));
         setThanksLoadState("error");
       },
     );
@@ -2175,6 +2134,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   }, [gameAccountBusy, handleGameAccountAction, t]);
 
   const renderContributorCard = useCallback((contributor: ThankYouContributor) => {
+    const isPongb12 = contributor.login === "pongb12";
     return renderPersonLink(
       contributor,
       <>
@@ -2182,10 +2142,10 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         <div className="settings-person-body">
           <div className="settings-person-title-row">
             <span className="settings-person-name">{contributor.login}</span>
-            <span className="settings-person-badge">{t("settings.thanks.contributor")}</span>
+            <span className="settings-person-badge">{isPongb12 ? t("settings.thanks.unofficialEditor") : t("settings.thanks.contributor")}</span>
           </div>
           <div className="settings-person-meta">
-            <span>{contributor.contributions} contribution{contributor.contributions === 1 ? "" : "s"}</span>
+            {isPongb12 ? <span>{t("settings.thanks.unofficialEditor")}</span> : <span>{contributor.contributions} contribution{contributor.contributions === 1 ? "" : "s"}</span>}
             <ExternalLink size={14} />
           </div>
         </div>
@@ -2263,15 +2223,12 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
               <Loader size={16} className="settings-loading-icon" />
               <span>{t("settings.thanks.loadingContributors")}</span>
             </div>
-          ) : thanksContributors.length > 0 ? (
+          ) : (
             <div className="settings-people-grid">
-              {thanksContributors.map((contributor) => (
+              <div key="pongb12">{renderContributorCard({ login: "pongb12", avatarUrl: "https://github.com/pongb12.png", contributions: 0, profileUrl: "https://github.com/pongb12" })}</div>
+              {thanksContributors.length > 0 && thanksContributors.map((contributor) => (
                 <div key={contributor.login}>{renderContributorCard(contributor)}</div>
               ))}
-            </div>
-          ) : (
-            <div className="settings-thanks-state settings-thanks-state--muted">
-              <span>{thanksData?.contributorsError ?? t("settings.thanks.noContributors")}</span>
             </div>
           )}
         </section>
@@ -2350,8 +2307,9 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
   const showInterface = showAll ? scopeMatchesSearch("interface") : activeSection === "interface";
   const showAbout = showAll ? scopeMatchesSearch("about") : activeSection === "about";
   const showThanks = showAll ? scopeMatchesSearch("thanks") : activeSection === "thanks";
-  const hasAnySearchMatches = showAccount || showStream || showNativeStreamer || showGame || showAudio || showInput || showInterface || showAbout || showThanks;
-  const shouldRenderSettingsSections = showAll || activeSection !== "thanks";
+  const showStreamHealth = showAll ? scopeMatchesSearch("stream-health") : activeSection === "stream-health";
+  const hasAnySearchMatches = showAccount || showStream || showNativeStreamer || showGame || showAudio || showInput || showInterface || showAbout || showThanks || showStreamHealth;
+  const shouldRenderSettingsSections = showAll || (activeSection !== "thanks" && activeSection !== "stream-health");
 
   useEffect(() => {
     if (!showAccount) {
@@ -2365,20 +2323,21 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
 
   const settingsNavGroups = useMemo<SettingsNavGroup[]>(() => [
     {
-      label: "Account",
+      label: t("settings.navGroups.account"),
       items: [
         { id: "account", label: t("settings.sections.account"), icon: <Users size={15} /> },
       ],
     },
     {
-      label: "Streaming",
+      label: t("settings.navGroups.streaming"),
       items: [
         { id: "stream", label: t("settings.sections.stream"), icon: <Wifi size={15} /> },
         { id: "native-streamer", label: t("settings.sections.nativeStreamer"), icon: <Cpu size={15} /> },
+        { id: "stream-health", label: t("settings.navGroups.streamHealth"), icon: <Gauge size={15} /> },
       ],
     },
     {
-      label: "Controls",
+      label: t("settings.navGroups.controls"),
       items: [
         { id: "game", label: t("settings.sections.game"), icon: <Globe size={15} /> },
         { id: "audio", label: t("settings.sections.audio"), icon: <Mic size={15} /> },
@@ -2386,7 +2345,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
       ],
     },
     {
-      label: "App",
+      label: t("settings.navGroups.app"),
       items: [
         { id: "interface", label: t("settings.sections.interface"), icon: <Monitor size={15} /> },
         { id: "about", label: t("settings.sections.about"), icon: <Info size={15} /> },
@@ -2413,8 +2372,32 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
     };
   }, [nativeStreamerEnablePromptVisible, onClose, zortosCommunityProxyPromptVisible]);
 
+  // Ctrl+K / Cmd+K — open command palette
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "k") {
+        event.preventDefault();
+        setCommandPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
   return (
     <>
+      {/* Command Palette overlay */}
+      {commandPaletteOpen && (
+        <CommandPalette
+          onNavigate={(sectionId) => {
+            setActiveSection(sectionId);
+            setSettingsSearch("");
+            setCommandPaletteOpen(false);
+          }}
+          onClose={() => setCommandPaletteOpen(false)}
+        />
+      )}
+
         <header className="settings-modal-header">
           <h1>{t("settings.title")}</h1>
           <div className="settings-modal-header-actions">
@@ -2484,6 +2467,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         ) : (
           <>
             {showThanks && thanksTabContent}
+            {showStreamHealth && <StreamHealthTab />}
             {shouldRenderSettingsSections && (
               <>
             {showAccount && (
@@ -3012,6 +2996,54 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                   <span className="settings-subtle-hint">{t("settings.video.recordingBitrateHint")}</span>
                 </div>
 
+                {/* DVR buffer length */}
+                <div className="settings-row settings-row--column">
+                  <div className="settings-row-top">
+                    <label className="settings-label">DVR Buffer (seconds)</label>
+                    <span className="settings-value-badge">
+                      {settings.dvrBufferSeconds === 0 ? "Disabled" : `${settings.dvrBufferSeconds}s`}
+                    </span>
+                  </div>
+                  <div className="settings-chip-row">
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.dvrBufferSeconds === 0 ? "active" : ""}`}
+                      onClick={() => handleChange("dvrBufferSeconds", 0)}
+                    >
+                      <span>Disabled</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.dvrBufferSeconds === 30 ? "active" : ""}`}
+                      onClick={() => handleChange("dvrBufferSeconds", 30)}
+                    >
+                      <span>30s</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.dvrBufferSeconds === 60 ? "active" : ""}`}
+                      onClick={() => handleChange("dvrBufferSeconds", 60)}
+                    >
+                      <span>60s</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.dvrBufferSeconds === 120 ? "active" : ""}`}
+                      onClick={() => handleChange("dvrBufferSeconds", 120)}
+                    >
+                      <span>120s</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.dvrBufferSeconds === 300 ? "active" : ""}`}
+                      onClick={() => handleChange("dvrBufferSeconds", 300)}
+                    >
+                      <span>300s</span>
+                    </button>
+                  </div>
+                  <span className="settings-subtle-hint">Ring buffer keeps the last N seconds of stream video in memory for instant replay capture. (Native streamer only)</span>
+                </div>
+
                 <div className="settings-row settings-row--column">
                   <div className="settings-row-top settings-row-top--compact">
                     <label className="settings-label settings-label--wrap">
@@ -3168,6 +3200,74 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                       </div>
                     </>
                   )}
+                </div>
+
+                {/* Upscale mode */}
+                <div className="settings-row settings-row--top-aligned">
+                  <label className="settings-label settings-label--wrap">
+                    Upscale Mode
+                    <span className="settings-hint">
+                      Client-side upscaling filter applied before display. WebRTC streaming only.
+                      {recommendedUpscaleMode !== settings.upscaleMode && recommendedUpscaleMode !== "native" && (
+                        <span style={{ display: "block", marginTop: 4, color: "var(--accent)" }}>
+                          Recommended: {recommendedUpscaleMode === "fsr" ? "FSR" : "Native"}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                  <div className="settings-dropdown" ref={upscaleDropdownRef}>
+                    <button
+                      type="button"
+                      className={`settings-dropdown-selected ${upscaleDropdownOpen ? "open" : ""}`}
+                      onClick={() => setUpscaleDropdownOpen((open) => !open)}
+                    >
+                      <span className="settings-dropdown-selected-name">
+                        {upscaleLabel(settings.upscaleMode)}
+                      </span>
+                      <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" className={`settings-dropdown-chevron ${upscaleDropdownOpen ? "flipped" : ""}`}>
+                        <path d="M4.47 5.97a.75.75 0 0 1 1.06 0L8 8.44l2.47-2.47a.75.75 0 1 1 1.06 1.06l-3 3a.75.75 0 0 1-1.06 0l-3-3a.75.75 0 0 1 0-1.06Z" />
+                      </svg>
+                    </button>
+                    {upscaleDropdownOpen && (
+                      <div className="settings-dropdown-menu">
+                        {upscaleOptions.map((option) => {
+                          const isActive = settings.upscaleMode === option.value;
+                          const isComingSoon = option.comingSoon;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={`settings-dropdown-item ${isActive ? "active" : ""} ${isComingSoon ? "settings-dropdown-item--disabled" : ""}`}
+                              disabled={isComingSoon}
+                              title={option.tooltip}
+                              onClick={() => {
+                                if (isComingSoon) return;
+                                const nextMode = option.value as UpscaleMode;
+                                handleChange("upscaleMode", nextMode);
+                                handleChange("videoShader", {
+                                  ...settings.videoShader,
+                                  upscaleMode: nextMode,
+                                  enabled: nextMode !== "native" ? true : settings.videoShader.enabled,
+                                });
+                                setUpscaleDropdownOpen(false);
+                              }}
+                            >
+                              <span>
+                                {option.label}
+                                {option.value === recommendedUpscaleMode && !isComingSoon && (
+                                  <span style={{ marginLeft: 6, fontSize: "0.75em", color: "var(--accent)", fontWeight: 500 }}>Recommended</span>
+                                )}
+                                {isComingSoon && (
+                                  <span style={{ marginLeft: 6, fontSize: "0.75em", color: "var(--ink-muted)" }}>Coming Soon</span>
+                                )}
+                              </span>
+                              {isActive && !isComingSoon && <Check size={14} className="settings-dropdown-check" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </section>
@@ -3438,7 +3538,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                     <label className="settings-label">{t("settings.nativeStreamer.gstreamerRuntime")}</label>
                     <div className="settings-chip-row">
                       <span className={`settings-inline-badge ${getGstreamerRuntimeBadgeClass(nativeStreamerStatus)}`}>
-                        {formatGstreamerRuntimeLabel(nativeStreamerStatus)}
+                        {formatGstreamerRuntimeLabel(nativeStreamerStatus, t)}
                       </span>
                       {nativeStreamerStatus?.gstreamerRuntime.path ? (
                         <span className="settings-inline-badge settings-inline-badge--codec">
@@ -3502,7 +3602,11 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                           type="button"
                           className={`settings-chip ${settings.nativeVideoBackend === option.value ? "active" : ""}`}
                           onClick={() => handleChange("nativeVideoBackend", option.value)}
-                          title={option.description}
+                          title={option.value === "auto"
+                            ? t("settings.nativeStreamer.nativeBackendAuto")
+                            : option.value === "d3d12"
+                              ? t("settings.nativeStreamer.nativeBackendD3d12")
+                              : t("settings.nativeStreamer.nativeBackendD3d11")}
                         >
                           <span>{option.label}</span>
                         </button>
@@ -3721,7 +3825,30 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                       )}
                     </div>
                   </div>
-                )}
+                  )}
+
+                {/* WASAPI Exclusive Mode (Windows only) */}
+                <div className="settings-row settings-row--column">
+                  <div className="settings-row-top settings-row-top--compact">
+                    <label className="settings-label settings-label--wrap">
+                      <span className="settings-label-title">
+                        WASAPI Exclusive Mode
+                        <span className="settings-inline-badge settings-inline-badge--beta">{t("app.labels.experimental")}</span>
+                      </span>
+                    </label>
+                    <label className="settings-toggle">
+                      <input
+                        type="checkbox"
+                        checked={settings.wasapiExclusive === "enabled"}
+                        onChange={(e) => handleChange("wasapiExclusive", e.target.checked ? "enabled" : "disabled")}
+                      />
+                      <span className="settings-toggle-track" />
+                    </label>
+                  </div>
+                  <span className="settings-subtle-hint">
+                    Bypass the Windows audio mixer for lower-latency stream audio. Requires native streamer. Restart stream to apply.
+                  </span>
+                </div>
               </div>
             </section>
         )}
@@ -3912,6 +4039,49 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                   <span className="settings-subtle-hint">{t("settings.input.mouseAcceleratorHint")}</span>
                 </div>
 
+                {/* Controller mapping profile */}
+                <div className="settings-row settings-row--column">
+                  <div className="settings-row-top settings-row-top--compact">
+                    <label className="settings-label settings-label--wrap">
+                      <span className="settings-label-title">
+                        Controller Mapping Profile
+                        <span className="settings-inline-badge settings-inline-badge--beta">{t("app.labels.experimental")}</span>
+                      </span>
+                    </label>
+                  </div>
+                  <div className="settings-chip-row">
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.controllerMappingProfile === "" ? "active" : ""}`}
+                      onClick={() => handleChange("controllerMappingProfile", "")}
+                    >
+                      <span>Default (Xbox 360)</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.controllerMappingProfile === "ds4" ? "active" : ""}`}
+                      onClick={() => handleChange("controllerMappingProfile", "ds4")}
+                    >
+                      <span>DualShock 4</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.controllerMappingProfile === "xboxone" ? "active" : ""}`}
+                      onClick={() => handleChange("controllerMappingProfile", "xboxone")}
+                    >
+                      <span>Xbox One</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`settings-chip ${settings.controllerMappingProfile === "switchpro" ? "active" : ""}`}
+                      onClick={() => handleChange("controllerMappingProfile", "switchpro")}
+                    >
+                      <span>Switch Pro</span>
+                    </button>
+                  </div>
+                  <span className="settings-subtle-hint">Select a controller mapping profile for remapping gamepad inputs. Restart stream to apply.</span>
+                </div>
+
                 {/* Shortcuts */}
                 <div className="settings-row settings-row--column">
                   <div className="settings-row-top">
@@ -4083,6 +4253,25 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                 </div>
 
                 <div className="settings-shortcut-row">
+                  <span className="settings-shortcut-label" id="shortcut-hud-label">Toggle HUD</span>
+                  <input
+                    type="text"
+                    id="shortcut-hud"
+                    aria-labelledby="shortcut-hud-label"
+                    readOnly
+                    className={`settings-text-input settings-shortcut-input ${toggleHudError ? "error" : ""}`}
+                    value={toggleHudInput}
+                    onFocus={(e) => e.target.select()}
+                    onBlur={() => handleShortcutBlur("shortcutToggleHud", toggleHudInput)}
+                    onPaste={(e) => handleShortcutPaste("shortcutToggleHud", e)}
+                    onKeyDown={(e) => handleShortcutCaptureKeyDown("shortcutToggleHud", e)}
+                    placeholder={t("stream.shortcuts.clickHereThenPress")}
+                    title={t("stream.shortcuts.focusAndPress")}
+                    spellCheck={false}
+                  />
+                </div>
+
+                <div className="settings-shortcut-row">
                   <span className="settings-shortcut-label" id="shortcut-sidebar-label">{t("settings.input.toggleStreamSidebar")}</span>
                   <input
                     type="text"
@@ -4096,7 +4285,7 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                 </div>
               </div>
 
-              {(toggleStatsError || togglePointerLockError || toggleFullscreenError || stopStreamError || toggleAntiAfkError || toggleMicrophoneError || screenshotError || recordingError) && (
+              {(toggleStatsError || togglePointerLockError || toggleFullscreenError || stopStreamError || toggleAntiAfkError || toggleMicrophoneError || screenshotError || recordingError || toggleHudError) && (
                 <span className="settings-input-hint">
                   {toggleStatsError
                     || togglePointerLockError
@@ -4105,11 +4294,12 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                     || toggleAntiAfkError
                     || toggleMicrophoneError
                     || screenshotError
-                    || recordingError}
+                    || recordingError
+                    || toggleHudError}
                 </span>
               )}
 
-              {!toggleStatsError && !togglePointerLockError && !toggleFullscreenError && !stopStreamError && !toggleAntiAfkError && !toggleMicrophoneError && !screenshotError && !recordingError && (
+              {!toggleStatsError && !togglePointerLockError && !toggleFullscreenError && !stopStreamError && !toggleAntiAfkError && !toggleMicrophoneError && !screenshotError && !recordingError && !toggleHudError && (
                 <span className="settings-shortcut-hint">
                   {t("settings.input.shortcutHint", {
                     examples: t("stream.shortcuts.examples"),
@@ -4389,6 +4579,36 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                       <span className="settings-toggle-track" />
                     </label>
                   </div>
+
+                  <div className="settings-row">
+                    <label className="settings-label">
+                      {t("settings.interface.enableGameMode")}
+                      <span className="settings-hint">{t("settings.interface.enableGameModeHint")}</span>
+                    </label>
+                    <label className="settings-toggle">
+                      <input
+                        type="checkbox"
+                        checked={settings.enableGameMode}
+                        onChange={(e) => handleChange("enableGameMode", e.target.checked)}
+                      />
+                      <span className="settings-toggle-track" />
+                    </label>
+                  </div>
+
+                  <div className="settings-row">
+                    <label className="settings-label">
+                      {t("settings.interface.disableFullscreenOptimizations")}
+                      <span className="settings-hint">{t("settings.interface.disableFullscreenOptimizationsHint")}</span>
+                    </label>
+                    <label className="settings-toggle">
+                      <input
+                        type="checkbox"
+                        checked={settings.disableFullscreenOptimizations}
+                        onChange={(e) => handleChange("disableFullscreenOptimizations", e.target.checked)}
+                      />
+                      <span className="settings-toggle-track" />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="settings-row settings-row--column">
@@ -4489,132 +4709,26 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
         )}
 
         {showAbout && (
+          <>
           <section className="settings-section">
             {showAll && <div className="settings-section-context">{t("settings.sections.about")}</div>}
             <div className="settings-section-header">
               <h2>{t("settings.sections.about")}</h2>
             </div>
             <div className="settings-rows">
-              <div className="settings-row">
-                <label className="settings-label">
-                  {t("settings.about.whatsNew")}
+              <div className="settings-row settings-row--column">
+                <div className="settings-section-header">
+                  <h3>{t("settings.about.whatsNew")}</h3>
                   <span className="settings-hint">{t("settings.about.whatsNewHint")}</span>
-                </label>
+                </div>
                 <button
                   type="button"
                   className="settings-export-logs-btn"
-                  onClick={() => onOpenWhatsNew?.()}
+                  onClick={() => setShowChangelog(true)}
                 >
-                  <Info size={16} />
                   {t("settings.about.whatsNew")}
                 </button>
               </div>
-
-              <div className="settings-row">
-                <label className="settings-label settings-label--wrap">
-                  <span className="settings-label-title">
-                    {t("settings.about.applicationUpdates")}
-                    <span className={`settings-inline-badge settings-inline-badge--updater settings-inline-badge--updater-${updaterState.status}`}>
-                      {updaterBadgeLabel}
-                    </span>
-                  </span>
-                  <span className="settings-hint">
-                    {t("settings.about.version", { version: updaterState.currentDisplayVersion ?? updaterState.currentVersion })} · {settings.autoCheckForUpdates
-                      ? t("settings.about.backgroundChecksOn")
-                      : t("settings.about.backgroundChecksOff")}
-                  </span>
-                  {updaterState.message ? (
-                    <span className="settings-hint settings-hint--updater-message">{updaterState.message}</span>
-                  ) : null}
-                  {updaterLastCheckedLabel ? (
-                    <span className="settings-hint">{t("settings.about.lastChecked", { value: updaterLastCheckedLabel })}</span>
-                  ) : null}
-                  {updaterState.availableVersion && updaterState.status !== "downloaded" ? (
-                    <span className="settings-hint">{t("settings.about.availableVersion", { version: updaterState.availableVersion })}</span>
-                  ) : null}
-                  {updaterState.downloadedVersion ? (
-                    <span className="settings-hint">{t("settings.about.downloadedVersion", { version: updaterState.downloadedVersion })}</span>
-                  ) : null}
-                  {updaterState.status === "downloading" && updaterState.progress ? (
-                    <span className="settings-hint">
-                      {t("settings.about.downloadProgress", { percent: updaterProgressPercent })}{updaterProgressLabel ? ` · ${updaterProgressLabel}` : ""}{updaterDownloadRateLabel ? ` · ${updaterDownloadRateLabel}` : ""}
-                    </span>
-                  ) : null}
-                </label>
-                <div className="settings-updater-actions">
-                  <button
-                    type="button"
-                    className="settings-export-logs-btn"
-                    disabled={!updaterState.canCheck}
-                    onClick={() => {
-                      void window.openNow.checkForUpdates().catch((error) => {
-                        console.error("[Settings] Failed to trigger update check:", error);
-                      });
-                    }}
-                  >
-                    {updaterState.status === "checking" ? <Loader size={16} className="spin" /> : <RefreshCcw size={16} />}
-                    {t("settings.about.checkForUpdates")}
-                  </button>
-                  {updaterState.status === "available" ? (
-                    <button
-                      type="button"
-                      className="settings-export-logs-btn"
-                      disabled={!updaterState.canDownload}
-                      onClick={() => {
-                        void window.openNow.downloadUpdate().catch((error) => {
-                          console.error("[Settings] Failed to download update:", error);
-                        });
-                      }}
-                    >
-                      <Download size={16} />
-                      {t("settings.about.downloadUpdate")}
-                    </button>
-                  ) : null}
-                  {updaterState.status === "downloaded" ? (
-                    <button
-                      type="button"
-                      className="settings-save-btn settings-save-btn--compact"
-                      disabled={!updaterState.canInstall}
-                      onClick={() => {
-                        void window.openNow.installUpdateAndRestart().catch((error) => {
-                          console.error("[Settings] Failed to install update:", error);
-                        });
-                      }}
-                    >
-                      <RefreshCcw size={16} />
-                      {t("settings.about.restartToInstall")}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="settings-row">
-                <label className="settings-label settings-label--wrap">
-                  {t("settings.about.automaticallyCheckForUpdates")}
-                  <span className="settings-hint">
-                    {t("settings.about.automaticallyCheckForUpdatesOnHint")}
-                  </span>
-                  <span className="settings-hint">
-                    {t("settings.about.automaticallyCheckForUpdatesOffHint")}
-                  </span>
-                </label>
-                <label className="settings-toggle">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoCheckForUpdates}
-                    onChange={(e) => handleChange("autoCheckForUpdates", e.target.checked)}
-                  />
-                  <span className="settings-toggle-track" />
-                </label>
-              </div>
-
-              {updaterState.status === "downloading" && updaterState.progress ? (
-                <div className="settings-row settings-row--column">
-                  <div className="settings-updater-progress">
-                    <div className="settings-updater-progress-bar" style={{ width: `${updaterProgressPercent}%` }} />
-                  </div>
-                </div>
-              ) : null}
 
               <div className="settings-row">
                 <label className="settings-label">
@@ -4649,6 +4763,29 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
 
               <div className="settings-row">
                 <label className="settings-label">
+                  {t("settings.about.reportIssue")}
+                  <span className="settings-hint">{t("settings.about.reportIssueHint")}</span>
+                </label>
+                <button
+                  type="button"
+                  className="settings-export-logs-btn"
+                  onClick={async () => {
+                    try {
+                      const { url } = await window.openNow.reportIssue();
+                      await window.openNow.openExternalUrl(url);
+                    } catch (err) {
+                      console.error("[Settings] Failed to prepare issue report:", err);
+                      alert(t("settings.about.reportIssueFailed") ?? "Failed to prepare issue report.");
+                    }
+                  }}
+                >
+                  <Bug size={16} />
+                  {t("settings.about.reportIssue")}
+                </button>
+              </div>
+
+              <div className="settings-row">
+                <label className="settings-label">
                   {t("settings.about.deleteCache")}
                   <span className="settings-hint">{t("settings.about.deleteCacheHint")}</span>
                 </label>
@@ -4668,18 +4805,32 @@ export function SettingsPage({ settings, regions, onSettingChange, codecResults,
                     }
                   }}
                 >
-	                  <Trash2 size={16} />
-	                  {t("settings.about.deleteCache")}
-	                </button>
+ 	                  <Trash2 size={16} />
+ 	                  {t("settings.about.deleteCache")}
+ 	                </button>
+              </div>
+
+              <div className="settings-row settings-row--column">
+                <div className="settings-unofficial-notice">
+                  <p>This is an unofficial version of OpenNow modified by pongb12, with added features, bug fixes, and deep optimization for Windows.</p>
+                </div>
               </div>
 
             </div>
           </section>
-                )}
-              </>
-            )}
+
+          {showChangelog && (
+            <ChangelogModal
+              entries={CHANGELOG}
+              onClose={() => setShowChangelog(false)}
+            />
+          )}
           </>
         )}
+      </>
+    )}
+  </>
+)}
       </div>
         </div>
 

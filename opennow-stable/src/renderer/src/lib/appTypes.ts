@@ -15,11 +15,13 @@ export type LocalSessionTimerWarningState = {
   shownAtMs: number;
 };
 
+export type ErrorAction = "persistent-storage-settings" | "switch-region" | "lower-resolution" | "disable-native-streamer" | "open-settings";
+
 export type LaunchErrorState = {
   stage: StreamLoadingStatus;
   title: string;
   description: string;
   codeLabel?: string;
-  action?: "persistent-storage-settings";
+  action?: ErrorAction;
   actionLabel?: string;
 };

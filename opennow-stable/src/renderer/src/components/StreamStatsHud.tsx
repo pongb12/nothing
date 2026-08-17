@@ -53,6 +53,8 @@ export interface StreamStatsHudProps {
   serverRegion?: string;
   sessionTimeRemainingText: string | null;
   hintsVisible?: boolean;
+  position?: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  opacity?: number;
 }
 
 export function StreamStatsHud({
@@ -61,6 +63,8 @@ export function StreamStatsHud({
   serverRegion,
   sessionTimeRemainingText,
   hintsVisible = false,
+  position = "top-left",
+  opacity = 1,
 }: StreamStatsHudProps): JSX.Element {
   const { t } = useTranslation();
   const stats = useStreamDiagnosticsStore(diagnosticsStore);
@@ -152,16 +156,20 @@ export function StreamStatsHud({
     stats,
   ]);
 
+  const positionClass = `sv-stats--${position}`;
+
   return (
     <m.aside
       className={[
         "sv-stats",
+        positionClass,
         expanded ? "sv-stats--expanded" : "",
         hasIssues ? "sv-stats--warn" : "",
         hintsVisible ? "sv-stats--hints" : "",
       ]
         .filter(Boolean)
         .join(" ")}
+      style={{ opacity }}
       initial={{ opacity: 0, x: -14, y: 10 }}
       animate={{ opacity: 1, x: 0, y: 0 }}
       exit={{ opacity: 0, x: -10, y: 6 }}

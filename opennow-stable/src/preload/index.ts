@@ -9,6 +9,7 @@ import type {
   AuthSession,
   AuthSessionRequest,
   DirectLaunchRequest,
+  DvrRecordingEntry,
   GamesFetchRequest,
   CatalogBrowseRequest,
   ResolveLaunchIdRequest,
@@ -172,9 +173,9 @@ const api: OpenNowApi = {
   },
   onToggleFullscreen: (listener: () => void) => {
     const wrapped = () => listener();
-    ipcRenderer.on("app:toggle-fullscreen", wrapped);
+    ipcRenderer.on(IPC_CHANNELS.FULLSCREEN_TOGGLE_EVENT, wrapped);
     return () => {
-      ipcRenderer.off("app:toggle-fullscreen", wrapped);
+      ipcRenderer.off(IPC_CHANNELS.FULLSCREEN_TOGGLE_EVENT, wrapped);
     };
   },
   quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.QUIT_APP),
@@ -221,9 +222,9 @@ const api: OpenNowApi = {
   saveScreenshotAs: (input: ScreenshotSaveAsRequest) => ipcRenderer.invoke(IPC_CHANNELS.SCREENSHOT_SAVE_AS, input),
   onTriggerScreenshot: (listener: () => void) => {
     const wrapped = () => listener();
-    ipcRenderer.on("app:trigger-screenshot", wrapped);
+    ipcRenderer.on(IPC_CHANNELS.SCREENSHOT_TRIGGER_EVENT, wrapped);
     return () => {
-      ipcRenderer.off("app:trigger-screenshot", wrapped);
+      ipcRenderer.off(IPC_CHANNELS.SCREENSHOT_TRIGGER_EVENT, wrapped);
     };
   },
   beginRecording: (input: RecordingBeginRequest): Promise<RecordingBeginResult> =>
@@ -274,6 +275,51 @@ const api: OpenNowApi = {
     return () => {
       ipcRenderer.off(IPC_CHANNELS.RELEASE_HIGHLIGHTS_SHOW, wrapped);
     };
+  },
+  reportIssue: () => ipcRenderer.invoke(IPC_CHANNELS.LOGS_REPORT_ISSUE) as Promise<{ url: string }>,
+  onTimerCoalesceTick: (listener: (id: string) => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, id: string) => {
+      listener(id);
+    };
+    ipcRenderer.on(IPC_CHANNELS.TIMER_COALESCE_TICK, wrapped);
+    return () => {
+      ipcRenderer.off(IPC_CHANNELS.TIMER_COALESCE_TICK, wrapped);
+    };
+  },
+  registerCoalescerSlot: (config: { id: string; periodMs: number; critical?: boolean }) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_REGISTER, config) as Promise<void>,
+  unregisterCoalescerSlot: (id: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_UNREGISTER, id) as Promise<void>,
+  setCoalescerStreaming: (streaming: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_SET_STREAMING, streaming) as Promise<void>,
+  storeSessionHealth: (input: import("@shared/gfn").SessionHealthEntry) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_HEALTH_STORE, input) as Promise<void>,
+  listSessionHealth: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.SESSION_HEALTH_LIST) as Promise<import("@shared/gfn").SessionHealthEntry[]>,
+  listDvrRecordings: () => ipcRenderer.invoke(IPC_CHANNELS.DVR_LIST) as Promise<DvrRecordingEntry[]>,
+  addDvrRecording: (entry: DvrRecordingEntry) => ipcRenderer.invoke(IPC_CHANNELS.DVR_ADD, entry) as Promise<void>,
+  deleteDvrRecording: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_DELETE, id) as Promise<boolean>,
+  getDvrRecordingPath: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_GET_PATH, id) as Promise<string | null>,
+  cleanupDvrRecordings: (maxEntries: number) => ipcRenderer.invoke(IPC_CHANNELS.DVR_CLEANUP, maxEntries) as Promise<number>,
+  onGlobalHotkeyOpenApp: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_OPEN_APP, wrapped);
+    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_OPEN_APP, wrapped); };
+  },
+  onGlobalHotkeyReconnect: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_RECONNECT, wrapped);
+    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_RECONNECT, wrapped); };
+  },
+  onGlobalHotkeyToggleMic: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_TOGGLE_MIC, wrapped);
+    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_TOGGLE_MIC, wrapped); };
+  },
+  onGlobalHotkeyScreenshot: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_SCREENSHOT, wrapped);
+    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_SCREENSHOT, wrapped); };
   },
 };
 

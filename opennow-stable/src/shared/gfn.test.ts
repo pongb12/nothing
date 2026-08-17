@@ -160,6 +160,7 @@ test("buildNativeStreamerSessionContext forwards requested/finalized streaming f
       toggleMicrophone: "Ctrl+Shift+M",
       screenshot: "F11",
       toggleRecording: "F12",
+      toggleHud: "F4",
     },
   );
 

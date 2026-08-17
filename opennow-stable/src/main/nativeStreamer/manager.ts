@@ -1297,6 +1297,13 @@ export class NativeStreamerManager {
     const tail = this.formatStderrTail();
     const hadActiveSession = this.activeSessionId !== null;
     const stoppedReason = `process ended (${reason})`;
+
+    // Drain queued remote ICE candidates before clearing state so they can
+    // be replayed if the caller performs a fallback to Chromium WebRTC.
+    const { queuedRemoteIce } = hadActiveSession
+      ? { queuedRemoteIce: this.drainQueuedRemoteIce(this.activeSessionId!) }
+      : { queuedRemoteIce: [] as IceCandidatePayload[] };
+
     console.warn(`[NativeStreamer] Process ended (${reason})${tail}`);
     this.child = null;
     this.stdoutBuffer = "";
@@ -1307,8 +1314,11 @@ export class NativeStreamerManager {
     this.rejectPending(new Error(`Native streamer process ended (${reason}).${tail}`));
 
     if (hadActiveSession) {
-      this.options.emit({ type: "native-stream-stopped", reason: stoppedReason });
-      this.options.emit({ type: "error", message: `Native streamer ${stoppedReason}.${tail}` });
+      this.options.emit({
+        type: "native-streamer-crashed",
+        reason: stoppedReason,
+        queuedRemoteIce,
+      });
     }
   }
 

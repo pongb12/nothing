@@ -325,11 +325,17 @@ function verifyGstreamerBinary(binaryPath, env) {
   const result = spawnSync(binaryPath, {
     input: `${JSON.stringify({ id: verifyCommandId, type: "hello", protocolVersion: nativeStreamerProtocolVersion })}\n`,
     encoding: "utf8",
+    timeout: 120_000,
     env: {
       ...env,
       OPENNOW_NATIVE_STREAMER_BACKEND: "gstreamer",
     },
   });
+
+  if (result.killed) {
+    console.error(`Native streamer verification timed out after 30s for ${binaryPath}`);
+    process.exit(1);
+  }
 
   if (result.status !== 0) {
     console.error(result.stderr || result.stdout);

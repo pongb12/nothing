@@ -38,6 +38,7 @@ export const IPC_CHANNELS = {
   SESSION_CONFLICT_DIALOG: "gfn:session-conflict-dialog",
   CONNECT_SIGNALING: "gfn:connect-signaling",
   DISCONNECT_SIGNALING: "gfn:disconnect-signaling",
+  RECONNECT_SIGNALING: "gfn:reconnect-signaling",
   SEND_ANSWER: "gfn:send-answer",
   SEND_ICE_CANDIDATE: "gfn:send-ice-candidate",
   NATIVE_INPUT: "gfn:native-input",
@@ -103,6 +104,33 @@ export const IPC_CHANNELS = {
   RELEASE_HIGHLIGHTS_GET: "release-highlights:get",
   RELEASE_HIGHLIGHTS_ACK: "release-highlights:ack",
   RELEASE_HIGHLIGHTS_SHOW: "release-highlights:show",
+  // Session health dashboard
+  SESSION_HEALTH_STORE: "session-health:store",
+  SESSION_HEALTH_LIST: "session-health:list",
+  // Report issue
+  LOGS_REPORT_ISSUE: "logs:report-issue",
+  // Timer coalescer (main process unified scheduler)
+  TIMER_COALESCE_REGISTER: "timer-coalesce:register",
+  TIMER_COALESCE_UNREGISTER: "timer-coalesce:unregister",
+  TIMER_COALESCE_TICK: "timer-coalesce:tick",
+  TIMER_COALESCE_SET_STREAMING: "timer-coalesce:set-streaming",
+  // Windows Game Mode
+  GAME_MODE_STREAM_STARTED: "game-mode:stream-started",
+  GAME_MODE_STREAM_STOPPED: "game-mode:stream-stopped",
+  // DVR recording
+  DVR_ADD: "dvr:add",
+  DVR_LIST: "dvr:list",
+  DVR_GET_PATH: "dvr:get-path",
+  DVR_DELETE: "dvr:delete",
+  DVR_CLEANUP: "dvr:cleanup",
+  // Global hotkeys
+  GLOBAL_HOTKEY_OPEN_APP: "global-hotkey:open-app",
+  GLOBAL_HOTKEY_RECONNECT: "global-hotkey:reconnect",
+  GLOBAL_HOTKEY_TOGGLE_MIC: "global-hotkey:toggle-mic",
+  GLOBAL_HOTKEY_SCREENSHOT: "global-hotkey:screenshot",
+  // Main→renderer push events
+  FULLSCREEN_TOGGLE_EVENT: "app:fullscreen-toggle",
+  SCREENSHOT_TRIGGER_EVENT: "app:screenshot-trigger",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];
