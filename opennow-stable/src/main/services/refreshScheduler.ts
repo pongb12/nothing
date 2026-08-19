@@ -1,6 +1,7 @@
+
 import type { GameInfo } from "@shared/gfn";
-import { getAccountGamesCacheKeys } from "../gfn/games";
-import { sessionProxyHasCredentials } from "../gfn/proxyUrl";
+import { getAccountGamesCacheKeys } from "../platforms/gfn/games";
+import { sessionProxyHasCredentials } from "../platforms/gfn/proxyUrl";
 import { cacheEventBus } from "./cacheEventBus";
 import { cacheManager } from "./cacheManager";
 
@@ -55,14 +56,6 @@ class RefreshScheduler {
     }
 
     console.log(`[CACHE] Starting RefreshScheduler`);
-
-    if (useCoalescer) {
-      // External caller (timer coalescer) drives the interval
-      console.log(`[CACHE] RefreshScheduler using external timer coalescer`);
-      void this.performRefresh();
-      return;
-    }
-
     void this.performRefresh();
     this.refreshTimer = setInterval(() => {
       void this.performRefresh();
@@ -207,11 +200,6 @@ class RefreshScheduler {
     console.log(`[CACHE] Refresh interval updated: ${this.refreshIntervalMs}ms -> ${intervalMs}ms`);
     this.refreshIntervalMs = intervalMs;
 
-    if (useCoalescer) {
-      // Coalescer handles re-registration externally
-      return;
-    }
-
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer);
       this.refreshTimer = setInterval(() => {
@@ -222,21 +210,5 @@ class RefreshScheduler {
   }
 }
 
-let useCoalescer = false;
-
-/**
- * When set, RefreshScheduler relies on an external caller (the timer coalescer)
- * to invoke performRefresh() instead of owning its own setInterval.
- */
-export function setRefreshSchedulerUseCoalescer(enabled: boolean): void {
-  useCoalescer = enabled;
-}
-
-/**
- * Returns whether the coalescer is driving the refresh schedule.
- */
-export function isRefreshSchedulerUsingCoalescer(): boolean {
-  return useCoalescer;
-}
-
 export const refreshScheduler = new RefreshScheduler();
+

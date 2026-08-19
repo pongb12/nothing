@@ -11,6 +11,7 @@ gstreamer = [
     "dep:gstreamer-sdp",
     "dep:gstreamer-video",
     "dep:gstreamer-webrtc",
+    "dep:gst-plugin-rtp",
     "gstreamer-webrtc/v1_22",
 ]
 
@@ -24,3 +25,6 @@ regex = "1"
 serde = { version = "1", features = ["derive"] }
 crossbeam-channel = "0.5"
 serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gst-plugin-rtp = { version = "0.15.3", optional = true }
