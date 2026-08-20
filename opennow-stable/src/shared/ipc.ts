@@ -12,6 +12,10 @@ export const IPC_CHANNELS = {
   AUTH_GET_SAVED_ACCOUNTS: "auth:get-saved-accounts",
   AUTH_SWITCH_ACCOUNT: "auth:switch-account",
   AUTH_REMOVE_ACCOUNT: "auth:remove-account",
+  CONSOLE_PIN_GET_STATUS: "console:pin-get-status",
+  CONSOLE_PIN_SET: "console:pin-set",
+  CONSOLE_PIN_CLEAR: "console:pin-clear",
+  CONSOLE_PIN_VERIFY: "console:pin-verify",
   PING_REGIONS: "gfn:ping-regions",
   SUBSCRIPTION_FETCH: "subscription:fetch",
   PERSISTENT_STORAGE_LOCATIONS_FETCH: "persistent-storage:locations:fetch",
@@ -39,19 +43,24 @@ export const IPC_CHANNELS = {
   CONNECT_SIGNALING: "gfn:connect-signaling",
   DISCONNECT_SIGNALING: "gfn:disconnect-signaling",
   RECONNECT_SIGNALING: "gfn:reconnect-signaling",
+  CAN_RECONNECT_SIGNALING: "gfn:can-reconnect-signaling",
   SEND_ANSWER: "gfn:send-answer",
   SEND_ICE_CANDIDATE: "gfn:send-ice-candidate",
   NATIVE_INPUT: "gfn:native-input",
   NATIVE_INPUT_PAUSED: "gfn:native-input-paused",
+  NATIVE_INPUT_MODE_CHANGE: "gfn:native-input-mode-change",
   NATIVE_RENDER_SURFACE: "gfn:native-render-surface",
   NATIVE_UPDATE_SHORTCUTS: "gfn:native-update-shortcuts",
   REQUEST_KEYFRAME: "gfn:request-keyframe",
   SIGNALING_EVENT: "gfn:signaling-event",
   TOGGLE_FULLSCREEN: "window:toggle-fullscreen",
   SET_FULLSCREEN: "window:set-fullscreen",
+  EXIT_FULLSCREEN: "app:exit-fullscreen",
   TOGGLE_POINTER_LOCK: "window:toggle-pointer-lock",
   POINTER_LOCK_CHANGE: "window:pointer-lock-change",
   EXTERNAL_ESCAPE: "app:external-escape",
+  STREAM_SHORTCUT_ACTION: "app:stream-shortcut-action",
+  STREAM_SHORTCUT_INTERCEPTION_CHANGE: "app:stream-shortcut-interception-change",
   OPEN_EXTERNAL_URL: "app:open-external-url",
   DIRECT_LAUNCH_GET_PENDING: "app:direct-launch:get-pending",
   DIRECT_LAUNCH_REQUEST: "app:direct-launch:request",
@@ -71,6 +80,7 @@ export const IPC_CHANNELS = {
   MICROPHONE_PERMISSION_GET: "microphone:permission:get",
   LOGS_EXPORT: "logs:export",
   LOGS_GET_RENDERER: "logs:get-renderer",
+  BUG_REPORT_SUBMIT: "bug-report:submit",
   SCREENSHOT_SAVE: "screenshot:save",
   SCREENSHOT_LIST: "screenshot:list",
   SCREENSHOT_DELETE: "screenshot:delete",
@@ -117,6 +127,9 @@ export const IPC_CHANNELS = {
   // Windows Game Mode
   GAME_MODE_STREAM_STARTED: "game-mode:stream-started",
   GAME_MODE_STREAM_STOPPED: "game-mode:stream-stopped",
+  // Windows performance optimizer
+  PERF_OPTIMIZER_STREAM_STARTED: "perf-optimizer:stream-started",
+  PERF_OPTIMIZER_STREAM_STOPPED: "perf-optimizer:stream-stopped",
   // DVR recording
   DVR_ADD: "dvr:add",
   DVR_LIST: "dvr:list",
@@ -131,6 +144,7 @@ export const IPC_CHANNELS = {
   // Main→renderer push events
   FULLSCREEN_TOGGLE_EVENT: "app:fullscreen-toggle",
   SCREENSHOT_TRIGGER_EVENT: "app:screenshot-trigger",
+  GPU_GET_INFO: "gpu:get-info",
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

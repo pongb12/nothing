@@ -18,6 +18,7 @@ test("normalizes bootstrap Chromium preferences", () => {
       decoderPreference: "hardware",
       encoderPreference: "software",
       steamControllerCompatibilityMode: true,
+      disableFullscreenOptimizations: false,
     },
   );
 
@@ -31,6 +32,7 @@ test("normalizes bootstrap Chromium preferences", () => {
       decoderPreference: "auto",
       encoderPreference: "auto",
       steamControllerCompatibilityMode: false,
+      disableFullscreenOptimizations: false,
     },
   );
 });

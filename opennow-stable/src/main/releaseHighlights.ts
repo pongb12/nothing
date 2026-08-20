@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { ReleaseHighlightsPayload } from "@shared/gfn";
 import { pickRuntimeGitHubToken } from "./githubRuntimeToken";
 
-const GITHUB_API_BASE = "https://api.github.com/repos/OpenCloudGaming/OpenNOW";
+const GITHUB_API_BASE = "https://api.github.com/repos/pongb12/nothing";
 const FETCH_TIMEOUT_MS = 8000;
 const CACHE_FILE = "release-notes-cache.json";
 const RELEASE_VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;

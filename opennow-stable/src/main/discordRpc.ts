@@ -11,7 +11,7 @@ const DISCORD_CLIENT_ID = "1529493113243172937";
 
 let rpcClient: Client | null = null;
 let connected = false;
-type DiscordRpcActivity = Omit<DiscordActivityUpdate, "startTimestampMs"> & {
+export type DiscordRpcActivity = Omit<DiscordActivityUpdate, "startTimestampMs"> & {
   startTimestamp?: Date;
 };
 
@@ -98,6 +98,32 @@ function activityState(activity: DiscordRpcActivity): string {
   return parts.join(" | ");
 }
 
+export function discordRpcImageUrl(imageUrl?: string): string | undefined {
+  const candidate = imageUrl?.trim();
+  if (!candidate) {
+    return undefined;
+  }
+  try {
+    return new URL(candidate).protocol === "https:" ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function discordRpcActivityPayload(activity: DiscordRpcActivity) {
+  const gameImageUrl = discordRpcImageUrl(activity.gameImageUrl);
+  return {
+    details: activity.gameName,
+    state: activityState(activity),
+    ...(activity.startTimestamp ? { startTimestamp: activity.startTimestamp } : {}),
+    ...(gameImageUrl ? {
+      largeImageKey: gameImageUrl,
+      largeImageText: activity.gameName,
+    } : {}),
+    instance: false,
+  };
+}
+
 export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
   pendingActivity = activity;
 
@@ -108,7 +134,7 @@ export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
   try {
     const largeImageKey = activity.largeImageKey ?? gameDiscordAssetKey(activity.gameName);
     const rpcActivity = {
-      details: "OpenNow \u2013 Customized by Pongb",
+      details: "OpenNow – Phiên bản từ Pongb",
       state: activityState(activity),
       ...(activity.startTimestamp ? { startTimestamp: activity.startTimestamp } : {}),
       largeImageKey,
@@ -117,6 +143,7 @@ export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
     };
     await rpcClient.setActivity({
       ...rpcActivity,
+      ...(activity.gameImageUrl ? { largeImage: activity.gameImageUrl } : {}),
     });
     lastActivity = { ...pendingActivity, largeImageKey };
     pendingActivity = null;

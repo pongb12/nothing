@@ -1,30 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
+import { m } from "motion/react";
 import type { GameInfo, PrintedWasteQueueData, PrintedWasteZone } from "@shared/gfn";
+import { buildGfnZoneStreamingBaseUrl, isStandardGfnZone } from "@shared/gfn";
 import {
   loadStoredPrintedWastePingResults,
   saveStoredPrintedWastePingResults,
 } from "../utils/pingResultsStorage";
+import { spinnerTransition } from "./MotionProvider";
 
 // ── Constants / helpers ───────────────────────────────────────────────────────
 
-/**
- * Only include standard NVIDIA zones (NP-*).
- * Alliance-partner zones start with NPA- and have their own routing
- * infrastructure that doesn't follow the cloudmatchbeta.nvidiagrid.net pattern.
- */
 function isStandardZone(zoneId: string): boolean {
-  return zoneId.startsWith("NP-") && !zoneId.startsWith("NPA-");
+  return isStandardGfnZone(zoneId);
 }
 
 /**
  * Build the direct cloudmatch URL from a zone ID.
- * "NP-AMS-08" → "https://np-ams-08.cloudmatchbeta.nvidiagrid.net/"
- * This URL is used as streamingBaseUrl in createSession to route the user
- * to that specific zone's load balancer.
+ * Used as streamingBaseUrl in createSession to route the user to that zone.
  */
 function constructZoneUrl(zoneId: string): string {
-  return `https://${zoneId.toLowerCase()}.cloudmatchbeta.nvidiagrid.net/`;
+  return buildGfnZoneStreamingBaseUrl(zoneId);
 }
 
 function formatWait(etaMs: number): string {
@@ -61,8 +57,13 @@ const REGION_META: Record<string, { label: string; flag: string }> = {
 };
 const REGION_ORDER = ["US", "CA", "EU", "JP", "KR", "THAI", "MY"];
 const QUEUE_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
-const AUTO_PING_WEIGHT = 0.75;
-const AUTO_QUEUE_WEIGHT = 0.25;
+const DEFAULT_PING_WEIGHT = 0.75;
+const DEFAULT_QUEUE_WEIGHT = 0.25;
+
+function clampWeight(raw: number | undefined, fallback: number): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.min(1, Math.max(0, raw));
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -80,11 +81,22 @@ interface ZoneInfo {
 interface Props {
   game: GameInfo;
   initialQueueData?: PrintedWasteQueueData | null;
+  pingWeight?: number;
+  queueWeight?: number;
   onConfirm: (zoneUrl: string | null) => void;
   onCancel: () => void;
 }
 
-export function QueueServerSelectModal({ game, initialQueueData = null, onConfirm, onCancel }: Props): JSX.Element {
+export function QueueServerSelectModal({
+  game,
+  initialQueueData = null,
+  pingWeight,
+  queueWeight,
+  onConfirm,
+  onCancel,
+}: Props): JSX.Element {
+  const effectivePingWeight = clampWeight(pingWeight, DEFAULT_PING_WEIGHT);
+  const effectiveQueueWeight = clampWeight(queueWeight, DEFAULT_QUEUE_WEIGHT);
   const [queueData,  setQueueData]  = useState<PrintedWasteQueueData | null>(initialQueueData);
   const [queueLoading, setQueueLoading] = useState(initialQueueData === null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -282,7 +294,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
 
   // ── Recommendations ───────────────────────────────────────────────────────
 
-  // Auto: weighted lowest score with strict ping preference (75% ping + 25% queue).
+  // Auto: weighted lowest score (pingWeight% ping + queueWeight% queue).
   // Falls back to queue-only
   // when ping data isn't in yet.
   const autoZone = useMemo<ZoneInfo | null>(() => {
@@ -292,14 +304,14 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
     const maxPing  = Math.max(...pool.map((z) => z.pingMs ?? 999), 1);
     const maxQueue = Math.max(...pool.map((z) => z.queuePosition), 1);
     return pool.reduce((best, z) => {
-      const score = ((z.pingMs ?? maxPing) / maxPing) * AUTO_PING_WEIGHT + (z.queuePosition / maxQueue) * AUTO_QUEUE_WEIGHT;
-      const bScore = ((best.pingMs ?? maxPing) / maxPing) * AUTO_PING_WEIGHT + (best.queuePosition / maxQueue) * AUTO_QUEUE_WEIGHT;
+      const score = ((z.pingMs ?? maxPing) / maxPing) * effectivePingWeight + (z.queuePosition / maxQueue) * effectiveQueueWeight;
+      const bScore = ((best.pingMs ?? maxPing) / maxPing) * effectivePingWeight + (best.queuePosition / maxQueue) * effectiveQueueWeight;
       if (score === bScore && z.pingMs !== null && best.pingMs !== null) {
         return z.pingMs < best.pingMs ? z : best;
       }
       return score < bScore ? z : best;
     }, pool[0]!);
-  }, [zones]);
+  }, [zones, effectivePingWeight, effectiveQueueWeight]);
 
   // Closest: lowest latency. Only available after pings complete.
   const closestZone = useMemo<ZoneInfo | null>(() => {
@@ -419,7 +431,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
                       isPinging
                         ? "Lowest queue · pinging…"
                         : zonePings
-                        ? "Best ping + queue balance"
+                        ? `Best balance · ping ${Math.round(effectivePingWeight * 100)}% / queue ${Math.round(effectiveQueueWeight * 100)}%`
                         : "Lowest queue position"
                     }
                     zone={autoZone}
@@ -731,18 +743,19 @@ function Chip({ color, children }: { color: string; children: React.ReactNode })
 
 function Spinner(): JSX.Element {
   return (
-    <>
-      <style>{`@keyframes on-spin{to{transform:rotate(360deg)}}`}</style>
-      <div style={{
+      <m.div
+        animate={{ rotate: 360 }}
+        transition={spinnerTransition}
+        role="status"
+        aria-label="Loading servers"
+        style={{
         display: "inline-block",
         width: 26,
         height: 26,
         border: "3px solid rgba(255,255,255,0.08)",
         borderTop: "3px solid var(--accent)",
         borderRadius: "50%",
-        animation: "on-spin 0.75s linear infinite",
       }} />
-    </>
   );
 }
 
@@ -754,13 +767,15 @@ function MiniSpinner({
   borderColor?: string;
 }): JSX.Element {
   return (
-    <div style={{
+    <m.div
+      animate={{ rotate: 360 }}
+      transition={spinnerTransition}
+      style={{
       width: 9,
       height: 9,
       border: `2px solid ${borderColor}`,
       borderTop: `2px solid ${color}`,
       borderRadius: "50%",
-      animation: "on-spin 0.75s linear infinite",
       flexShrink: 0,
     }} />
   );

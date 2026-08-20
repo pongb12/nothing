@@ -13,7 +13,7 @@ import type {
   Settings,
   SignalingConnectRequest,
 } from "@shared/gfn";
-import { GfnSignalingClient } from "../gfn/signaling";
+import { GfnSignalingClient } from "../platforms/gfn/signaling";
 import { NativeStreamerManager } from "../nativeStreamer/manager";
 import { normalizeNativeInputPacket } from "../nativeStreamer/input";
 import { normalizeNativeRenderSurface } from "../nativeStreamer/surface";
@@ -37,6 +37,8 @@ export class SignalingCoordinator {
   private lastOfferSdp: string | null = null;
   private savedReconnectPayload: SignalingConnectRequest | null = null;
   private reconnectInProgress = false;
+  private reconnectGeneration = 0;
+  private reconnectPromise: Promise<boolean> | null = null;
 
   constructor(private readonly deps: SignalingCoordinatorDeps) {}
 
@@ -46,6 +48,8 @@ export class SignalingCoordinator {
     ipcMain.handle(
       IPC_CHANNELS.CONNECT_SIGNALING,
       async (_event, payload: SignalingConnectRequest): Promise<void> => {
+        // A fresh renderer-driven connect supersedes any in-flight auto-reconnect.
+        this.bumpReconnectGeneration();
         await this.connectSignaling(payload);
       },
     );
@@ -56,6 +60,10 @@ export class SignalingCoordinator {
 
     ipcMain.handle(IPC_CHANNELS.RECONNECT_SIGNALING, async (): Promise<boolean> => {
       return this.reconnect();
+    });
+
+    ipcMain.handle(IPC_CHANNELS.CAN_RECONNECT_SIGNALING, async (): Promise<boolean> => {
+      return this.canReconnect();
     });
 
     ipcMain.handle(
@@ -183,35 +191,51 @@ export class SignalingCoordinator {
   }
 
   async reconnect(): Promise<boolean> {
+    if (this.reconnectPromise) {
+      console.log("[Reconnect] Joining in-flight signaling reconnect attempt");
+      return this.reconnectPromise;
+    }
     const saved = this.savedReconnectPayload;
     if (!saved) return false;
     if (this.reconnectInProgress) return false;
 
+    const generation = this.reconnectGeneration;
     this.reconnectInProgress = true;
-    try {
-      const result = await reconnectWithBackoff(async () => {
-        await this.connectSignaling(saved);
-      });
+    this.reconnectPromise = (async (): Promise<boolean> => {
+      try {
+        const result = await reconnectWithBackoff(
+          async () => {
+            await this.connectSignaling(saved);
+          },
+          undefined,
+          {
+            shouldAbort: () => this.reconnectGeneration !== generation,
+          },
+        );
 
-      if (result) {
-        this.savedReconnectPayload = null;
-      } else {
-        this.emitToRenderer({
-          type: "error",
-          message: "Signaling reconnect failed after multiple attempts",
-        });
+        if (result) {
+          this.savedReconnectPayload = null;
+        } else {
+          this.emitToRenderer({
+            type: "error",
+            message: "Signaling reconnect failed after multiple attempts",
+          });
+        }
+
+        return result;
+      } finally {
+        this.reconnectInProgress = false;
+        this.reconnectPromise = null;
       }
-
-      return result;
-    } finally {
-      this.reconnectInProgress = false;
-    }
+    })();
+    return this.reconnectPromise;
   }
 
   disconnectForShutdown(options: {
     emitDisconnectEvent: boolean;
     reason: string;
   }): void {
+    this.bumpReconnectGeneration();
     if (options.emitDisconnectEvent) {
       this.signalingClient?.disconnect();
     }
@@ -266,7 +290,8 @@ export class SignalingCoordinator {
       key === "nativeStreamerExecutablePath" ||
       key === "nativeCloudGsyncMode" ||
       key === "nativeD3dFullscreenMode" ||
-      key === "nativeExternalRenderer"
+      key === "nativeExternalRenderer" ||
+      key === "transportMode"
     ) {
       this.stopNativeStreamer(
         key === "nativeStreamerBackend"
@@ -279,7 +304,9 @@ export class SignalingCoordinator {
                 ? "native D3D fullscreen mode changed"
                 : key === "nativeExternalRenderer"
                   ? "native external renderer setting changed"
-                  : "native streamer disabled",
+                  : key === "transportMode"
+                    ? "native transport mode changed"
+                    : "native streamer disabled",
       );
       this.resetNativeStreamerContext();
     }
@@ -309,6 +336,8 @@ export class SignalingCoordinator {
           resolution: this.nativeStreamerContext.settings.resolution,
           fps: this.nativeStreamerContext.settings.fps,
           codec: this.nativeStreamerContext.settings.codec,
+          transportMode: this.nativeStreamerContext.settings.transportMode ?? "webrtc",
+          rtspsEndpoints: this.nativeStreamerContext.session.rtspsEndpoints ?? [],
           negotiatedStreamProfile:
             this.nativeStreamerContext.session.negotiatedStreamProfile,
           requestedStreamingFeatures:
@@ -352,6 +381,7 @@ export class SignalingCoordinator {
   }
 
   private async disconnectSignaling(): Promise<void> {
+    this.bumpReconnectGeneration();
     await this.nativeStreamerManager?.stop("signaling disconnect");
     this.nativeStreamerContext = null;
     this.nativeStreamerFallbackSessionId = null;
@@ -361,9 +391,29 @@ export class SignalingCoordinator {
     this.savedReconnectPayload = null;
   }
 
+  private bumpReconnectGeneration(): void {
+    this.reconnectGeneration += 1;
+  }
+
   private emitToRenderer(event: MainToRendererSignalingEvent): void {
     const mainWindow = this.deps.getMainWindow();
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (event.type === "native-stream-stats") {
+        const serverGpuType = event.stats.serverGpuType?.trim()
+          || this.nativeStreamerContext?.session.gpuType?.trim()
+          || undefined;
+        const serverLocation = event.stats.serverLocation?.trim()
+          || this.nativeStreamerContext?.session.serverLocation?.trim()
+          || undefined;
+        event = {
+          ...event,
+          stats: {
+            ...event.stats,
+            serverGpuType,
+            serverLocation,
+          },
+        };
+      }
       mainWindow.webContents.send(IPC_CHANNELS.SIGNALING_EVENT, event);
     }
   }
@@ -380,7 +430,8 @@ export class SignalingCoordinator {
         this.deps.settingsManager?.get("nativeCloudGsyncMode") ?? "auto",
       getD3dFullscreenMode: () =>
         this.deps.settingsManager?.get("nativeD3dFullscreenMode") ?? "auto",
-      getExternalRendererEnabled: () => true,
+      getExternalRendererEnabled: () =>
+        this.deps.settingsManager?.get("nativeExternalRenderer") ?? false,
       emit: (event) => {
         if (event.type === "native-streamer-crashed") {
           this.handleNativeStreamerCrash(event.reason, event.queuedRemoteIce);
@@ -427,7 +478,10 @@ export class SignalingCoordinator {
         this.signalingClient?.disconnect();
         this.signalingClient = null;
         this.signalingClientKey = null;
-        void this.reconnect();
+        // Do NOT auto-reconnect here: the renderer owns recovery decisions and
+        // will invoke RECONNECT_SIGNALING (signaling-only fast path) before
+        // falling back to full session recovery. Auto-firing here races with
+        // the renderer's teardown and caused double-recovery.
       }
       void this.nativeStreamerManager?.stop(
         `signaling disconnected: ${event.reason}`,

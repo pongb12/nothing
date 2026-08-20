@@ -1,6 +1,7 @@
+
 import type { GameInfo } from "@shared/gfn";
-import { getAccountGamesCacheKeys } from "../gfn/games";
-import { sessionProxyHasCredentials } from "../gfn/proxyUrl";
+import { getAccountGamesCacheKeys } from "../platforms/gfn/games";
+import { sessionProxyHasCredentials } from "../platforms/gfn/proxyUrl";
 import { cacheEventBus } from "./cacheEventBus";
 import { cacheManager } from "./cacheManager";
 
@@ -240,3 +241,4 @@ export function isRefreshSchedulerUsingCoalescer(): boolean {
 }
 
 export const refreshScheduler = new RefreshScheduler();
+
