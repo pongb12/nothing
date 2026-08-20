@@ -211,7 +211,7 @@ export function SettingsNativeStreamerSection({
                   {t("settings.nativeStreamer.nativeStreamingHint")}
                 </span>
                 <div className="settings-native-report-links">
-                  <a href="https://github.com/OpenCloudGaming/OpenNOW/issues" target="_blank" rel="noreferrer">
+                  <a href="https://github.com/pongb12/nothing/issues" target="_blank" rel="noreferrer">
                     <span>{t("settings.nativeStreamer.reportOnGithubIssues")}</span>
                     <ExternalLink size={12} />
                   </a>

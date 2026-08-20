@@ -7,10 +7,10 @@
     "name": "Pongb12",
     "email": "pongb12@users.noreply.github.com"
   },
-  "homepage": "https://github.com/OpenCloudGaming/OpenNOW",
+  "homepage": "https://github.com/pongb12/nothing",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OpenCloudGaming/OpenNOW.git"
+    "url": "https://github.com/pongb12/nothing.git"
   },
   "private": true,
   "type": "module",
@@ -96,7 +96,7 @@
       {
         "provider": "github",
         "owner": "pongb12",
-        "repo": "OpenNOW"
+        "repo": "nothing"
       }
     ],
     "icon": "../logo.png",

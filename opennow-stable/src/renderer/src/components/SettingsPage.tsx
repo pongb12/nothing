@@ -32,6 +32,7 @@ import { SettingsInterfaceSection } from "./settings/sections/SettingsInterfaceS
 import { SettingsNativeStreamerSection } from "./settings/sections/SettingsNativeStreamerSection";
 import { SettingsStreamSection } from "./settings/sections/SettingsStreamSection";
 import { SettingsThanksSection } from "./settings/sections/SettingsThanksSection";
+import { StreamHealthTab } from "../settings/StreamHealthTab";
 
 export type { SettingsSectionId } from "./settings/settingsTypes";
 
@@ -245,6 +246,7 @@ export function SettingsPage({
     interface: t("settings.sections.interface"),
     about: t("settings.sections.about"),
     thanks: t("settings.sections.thanks"),
+    "stream-health": t("settings.navGroups.streamHealth"),
   };
   const headerSectionLabel = showAll ? t("settings.searchResults") : sectionLabels[activeSection];
   const scopeMatchesSearch = (scopeId: SettingsSearchScopeId): boolean => {
@@ -266,9 +268,10 @@ export function SettingsPage({
   const showInterface = showAll ? scopeMatchesSearch("interface") : activeSection === "interface";
   const showAbout = showAll ? scopeMatchesSearch("about") : activeSection === "about";
   const showThanks = showAll ? scopeMatchesSearch("thanks") : activeSection === "thanks";
+  const showStreamHealth = showAll ? scopeMatchesSearch("stream-health") : activeSection === "stream-health";
 
-  const hasAnySearchMatches = showAccount || showStream || showDiagnostics || showNativeStreamer || showGame || showAudio || showInput || showConsole || showInterface || showAbout || showThanks;
-  const shouldRenderSettingsSections = showAll || activeSection !== "thanks";
+  const hasAnySearchMatches = showAccount || showStream || showDiagnostics || showNativeStreamer || showGame || showAudio || showInput || showConsole || showInterface || showAbout || showThanks || showStreamHealth;
+  const shouldRenderSettingsSections = showAll || (activeSection !== "thanks" && activeSection !== "stream-health");
 
   return (
     <>
@@ -441,6 +444,7 @@ export function SettingsPage({
                       onOpenFeedback={onOpenFeedback}
                     />
                   )}
+                  {showStreamHealth && <StreamHealthTab />}
                 </>
               )}
             </>

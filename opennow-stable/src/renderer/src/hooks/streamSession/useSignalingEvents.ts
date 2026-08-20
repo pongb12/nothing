@@ -16,6 +16,7 @@ import { decideSignalingDisconnect } from "../../lib/streamRecoveryDecisions";
 import { warningMessage, warningTone } from "../../lib/sessionWarnings";
 import { resolveStreamProfileCodec } from "../../lib/codecDiagnostics";
 import { GfnWebRtcClient } from "../../platforms/gfn/webrtcClient";
+import type { StreamDiagnostics } from "../../platforms/gfn/webrtc/streamDiagnosticsTypes";
 import type { StreamDiagnosticsStore } from "../../utils/streamDiagnosticsStore";
 import type { StreamRuntimeState } from "./useStreamRuntimeState";
 
@@ -31,6 +32,7 @@ export interface SignalingEventOptions {
   diagnosticsStore: StreamDiagnosticsStore;
   handleExpectedNativeSessionClose: (reason: string) => void;
   markDiscordStreamStarted: () => void;
+  onStreamStats: (stats: StreamDiagnostics) => void;
   refreshNavbarActiveSession: () => Promise<void>;
   resetLaunchRuntime: ResetLaunchRuntime;
   scheduleStableRecoveryReset: (sessionId: string) => void;
@@ -44,6 +46,7 @@ export function useSignalingEvents({
   diagnosticsStore,
   handleExpectedNativeSessionClose,
   markDiscordStreamStarted,
+  onStreamStats,
   refreshNavbarActiveSession,
   resetLaunchRuntime,
   scheduleStableRecoveryReset,
@@ -103,7 +106,10 @@ export function useSignalingEvents({
         clipboardPaste: settings.clipboardPaste,
         readClipboardText: readStreamClipboardText,
         onLog: (line: string) => console.log(`[WebRTC] ${line}`),
-        onStats: (stats) => diagnosticsStore.set(stats),
+        onStats: (stats) => {
+          diagnosticsStore.set(stats);
+          onStreamStats(stats);
+        },
         onTimeWarning: (warning) => {
           setRemoteStreamWarning({
             code: warning.code,
@@ -322,10 +328,12 @@ export function useSignalingEvents({
             /* best-effort */
           }
         } else if (event.type === "native-stream-stats") {
-          diagnosticsStore.set(mergeNativeStreamStats(
+          const mergedStats = mergeNativeStreamStats(
             diagnosticsStore.getSnapshot(),
             event.stats,
-          ));
+          );
+          diagnosticsStore.set(mergedStats);
+          onStreamStats(mergedStats);
         } else if (event.type === "native-stream-transition") {
           diagnosticsStore.set({
             ...diagnosticsStore.getSnapshot(),

@@ -1,5 +1,5 @@
 import type { SessionHealthEntry } from "@shared/gfn";
-import type { StreamDiagnostics } from "../gfn/webrtcClient";
+import type { StreamDiagnostics } from "../platforms/gfn/webrtcClient";
 
 export class StreamHealthAggregator {
   private sampleCount = 0;

@@ -43,6 +43,7 @@ export const IPC_CHANNELS = {
   CONNECT_SIGNALING: "gfn:connect-signaling",
   DISCONNECT_SIGNALING: "gfn:disconnect-signaling",
   RECONNECT_SIGNALING: "gfn:reconnect-signaling",
+  CAN_RECONNECT_SIGNALING: "gfn:can-reconnect-signaling",
   SEND_ANSWER: "gfn:send-answer",
   SEND_ICE_CANDIDATE: "gfn:send-ice-candidate",
   NATIVE_INPUT: "gfn:native-input",
@@ -126,6 +127,9 @@ export const IPC_CHANNELS = {
   // Windows Game Mode
   GAME_MODE_STREAM_STARTED: "game-mode:stream-started",
   GAME_MODE_STREAM_STOPPED: "game-mode:stream-stopped",
+  // Windows performance optimizer
+  PERF_OPTIMIZER_STREAM_STARTED: "perf-optimizer:stream-started",
+  PERF_OPTIMIZER_STREAM_STOPPED: "perf-optimizer:stream-stopped",
   // DVR recording
   DVR_ADD: "dvr:add",
   DVR_LIST: "dvr:list",
@@ -141,7 +145,6 @@ export const IPC_CHANNELS = {
   FULLSCREEN_TOGGLE_EVENT: "app:fullscreen-toggle",
   SCREENSHOT_TRIGGER_EVENT: "app:screenshot-trigger",
   GPU_GET_INFO: "gpu:get-info",
-} as const;
 } as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS];

@@ -34,10 +34,23 @@ import {
   VideoFocusOnReady,
 } from "./stream/StreamEmptyStates";
 import { StreamQuickMenu } from "./stream/quick-menu/StreamQuickMenu";
+import { StreamStatusStrip } from "./StreamStatusStrip";
 import { MotionSpinner } from "./MotionSpinner";
 import { isStreamPointerLocked } from "../lib/pointerLock";
 import type { StatsOverlayMode } from "../utils/streamStatsHud";
 import { RecurringReminderScheduler, shouldScheduleAntiAfkReminder } from "./stream/antiAfkReminder";
+import { getStreamHealthSummary } from "../utils/streamHealthSummary";
+
+function StreamHealthChip({ diagnosticsStore }: { diagnosticsStore: StreamDiagnosticsStore }): JSX.Element | null {
+  const stats = useStreamDiagnosticsSelector(diagnosticsStore, (s) => s);
+  const summary = getStreamHealthSummary(stats);
+  return (
+    <div className={`sv-health-chip sv-health-chip--${summary.tier}`} title={`Stream health: ${summary.label}`}>
+      <span className="sv-health-chip-dot" />
+      <span>{summary.label}</span>
+    </div>
+  );
+}
 
 
 const ANTI_AFK_TOGGLE_ACK_MS = 5000;
@@ -173,6 +186,7 @@ export function StreamView({
   mouseAcceleration,
   onMouseAccelerationChange,
   onReleasePointerLock,
+  onRequestPointerLock,
   onNativeInputPaused,
   microphoneMode,
   onMicrophoneModeChange,
@@ -268,6 +282,20 @@ export function StreamView({
   const handleFullscreenToggle = useCallback(() => {
     onToggleFullscreen();
   }, [onToggleFullscreen]);
+
+  const handlePointerLockToggle = useCallback(() => {
+    if (isPointerLocked) {
+      if (onReleasePointerLock) {
+        onReleasePointerLock();
+        return;
+      }
+      document.exitPointerLock();
+      return;
+    }
+    if (onRequestPointerLock) {
+      onRequestPointerLock();
+    }
+  }, [isPointerLocked, onReleasePointerLock, onRequestPointerLock]);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowHints(false), 5000);

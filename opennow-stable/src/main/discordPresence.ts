@@ -93,6 +93,14 @@ export function discordMonitorActivityDecision(
     return { action: "none" };
   }
 
+  // Never replace a human-readable game title with a numeric appId.
+  // When there is no current activity with a valid display name, leave the
+  // status as-is — the renderer supplies the correct title via IPC once
+  // the session transitions to streaming.
+  if (!current?.gameName) {
+    return current ? { action: "clear" } : { action: "none" };
+  }
+
   const gameName = current?.appId === sessionAppId ? (current.gameName || sessionAppId) : sessionAppId;
   const nextActivity = discordActivityFromSession(activeSession, gameName, current?.gameImageUrl);
   if (!nextActivity) {

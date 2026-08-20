@@ -80,3 +80,14 @@ export interface MediaListingResult {
   screenshots: MediaListingEntry[];
   videos: MediaListingEntry[];
 }
+
+export interface DvrRecordingEntry {
+  id: string;
+  gameName: string;
+  startedAt: number;
+  durationMs: number;
+  filePath: string;
+  fileSizeBytes: number;
+  codec: string;
+  resolution: string;
+}

@@ -6,7 +6,7 @@ import type {
 import { fetchWithTimeout, withTimeout } from "../services/requestTimeout";
 
 const THANKS_CONTRIBUTORS_URL =
-  "https://api.github.com/repos/OpenCloudGaming/OpenNOW/contributors?per_page=100";
+  "https://api.github.com/repos/pongb12/nothing/contributors?per_page=100";
 const THANKS_SUPPORTERS_URL = "https://github.com/sponsors/zortos293";
 const THANKS_REQUEST_HEADERS = {
   Accept: "application/vnd.github+json",

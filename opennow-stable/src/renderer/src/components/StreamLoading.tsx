@@ -1,4 +1,4 @@
-import { Cpu, Monitor, Radio, Wifi, X, XCircle } from "lucide-react";
+import { Cpu, Loader2, Monitor, Radio, Wifi, X, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { JSX, Ref } from "react";
 import { m, useReducedMotion } from "motion/react";

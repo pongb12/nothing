@@ -10,7 +10,7 @@ export type ThanksLoadState = "idle" | "loading" | "loaded" | "error";
 export type StorageResetState = "idle" | "resetting" | "success" | "error";
 export type GameAccountBusyAction = "link" | "unlink" | "resync";
 
-export type SettingsSectionId = "account" | "stream" | "diagnostics" | "native-streamer" | "game" | "audio" | "input" | "console" | "interface" | "about" | "thanks";
+export type SettingsSectionId = "account" | "stream" | "diagnostics" | "native-streamer" | "game" | "audio" | "input" | "console" | "interface" | "about" | "thanks" | "stream-health";
 export type SettingsSearchScopeId =
   | "account-storage"
   | "stream-region"
@@ -24,7 +24,8 @@ export type SettingsSearchScopeId =
   | "console"
   | "interface"
   | "about"
-  | "thanks";
+  | "thanks"
+  | "stream-health";
 
 export const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly string[]> = {
   "account-storage": [
@@ -228,6 +229,22 @@ export const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly
     "anti afk reminder",
     "afk notification",
     "afk reminder interval",
+    "game mode",
+    "windows game mode",
+    "game bar",
+    "perf optimizer",
+    "performance optimizer",
+    "performance",
+    "power plan",
+    "game dvr",
+    "game capture",
+    "process priority",
+    "server selector",
+    "server selection",
+    "queue weight",
+    "ping weight",
+    "free tier server",
+    "server queue",
   ],
   about: [
     "about",
@@ -247,4 +264,15 @@ export const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly
     "privacy",
   ],
   thanks: ["thanks", "contributors", "supporters", "sponsors", "community"],
+  "stream-health": [
+    "stream health",
+    "health",
+    "session health",
+    "session history",
+    "diagnostics",
+    "ping history",
+    "network stats",
+    "jitter",
+    "packet loss",
+  ],
 };

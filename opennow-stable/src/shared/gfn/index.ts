@@ -20,6 +20,7 @@ export * from "./signaling";
 export * from "./updater";
 export * from "./api";
 export * from "./media";
+export * from "./sessionHealth";
 export * from "./printedWaste";
 export * from "./endpoints";
 export * from "./sdpValidation";

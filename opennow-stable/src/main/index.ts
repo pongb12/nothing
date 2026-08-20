@@ -5,15 +5,13 @@ import {
   ipcMain,
   dialog,
   shell,
-  screen,
   systemPreferences,
   session,
   protocol,
 } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import * as os from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 
 // Keyboard shortcuts reference (matching Rust implementation):
 // Screenshot keybind - configurable, handled in renderer
@@ -67,6 +65,7 @@ import { registerAccountCatalogIpcHandlers } from "./ipc/accountCatalogHandlers"
 import { registerConsolePinIpcHandlers } from "./ipc/consolePinHandlers";
 import { createSafeStorageAdapter } from "./security/safeStorageAdapter";
 import { registerCoreIpcHandlers } from "./ipc/coreHandlers";
+import { registerForkIpcHandlers } from "./ipc/forkHandlers";
 
 import { registerSessionIpcHandlers } from "./ipc/sessionHandlers";
 import {
@@ -83,11 +82,14 @@ import {
   type BootstrapChromiumPreferences,
 } from "./chromiumCommandLine";
 
-import { parseDirectLaunchArgs, type DirectLaunchArgs } from "@shared/directLaunch";
+import { parseDirectLaunchArgs, parseOpenNowProtocolUrl, type DirectLaunchArgs } from "@shared/directLaunch";
 import { getReleaseHighlightsPayload, shouldShowReleaseHighlights } from "./releaseHighlights";
 import { shutdownMainTelemetry, syncMainTelemetry } from "./telemetry/posthog";
 import { createMainWindow } from "./window/mainWindow";
 import { resolveAppInstanceProfile } from "./appInstance";
+import { registerGlobalHotkeys, unregisterGlobalHotkeys } from "./services/globalHotkeys";
+
+let clearCertificatePinningRef: (() => void) | null = null;
 
 
 const __filename = fileURLToPath(import.meta.url);
@@ -563,6 +565,14 @@ function registerIpcHandlers(): void {
     requestAppShutdown,
 
   });
+
+  registerForkIpcHandlers({
+    ipcMain,
+    getMainWindow: () => mainWindow,
+    getSettingsSnapshot: () => settingsManager.getAll() as unknown as Record<string, unknown>,
+    getEnableGameMode: () => settingsManager.get("enableGameMode"),
+    getEnablePerformanceOptimizer: () => settingsManager.get("enablePerformanceOptimizer"),
+  });
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -719,6 +729,12 @@ app.whenReady().then(async () => {
   // Switch refreshScheduler to use external coalescer trigger
   setRefreshSchedulerUseCoalescer(true);
   refreshScheduler.start();
+
+  timerCoalescer.register({
+    id: "cache-refresh",
+    periodMs: 12 * 60 * 60 * 1000,
+    callback: () => void refreshScheduler.performRefresh(),
+  });
 
 
   await createMainWindow(createMainWindowDeps());

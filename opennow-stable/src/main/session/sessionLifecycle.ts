@@ -13,10 +13,15 @@ export interface SessionReconnectState {
 export async function reconnectWithBackoff(
   connectFn: () => Promise<void>,
   maxAttempts = 5,
+  options?: { shouldAbort?: () => boolean },
 ): Promise<boolean> {
   const delays = [1000, 2000, 4000, 8000, 16000].slice(0, maxAttempts);
 
   for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (options?.shouldAbort?.()) {
+      console.log("[Reconnect] Aborting backoff before attempt (superseded by newer connect)");
+      return false;
+    }
     try {
       await connectFn();
       console.log(`[Reconnect] Successfully reconnected on attempt ${attempt + 1}`);
@@ -28,6 +33,10 @@ export async function reconnectWithBackoff(
       if (attempt < delays.length - 1) {
         console.log(`[Reconnect] Retrying in ${delays[attempt]}ms...`);
         await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+        if (options?.shouldAbort?.()) {
+          console.log("[Reconnect] Aborting backoff during delay (superseded by newer connect)");
+          return false;
+        }
       }
     }
   }

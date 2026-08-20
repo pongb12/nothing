@@ -151,6 +151,7 @@ export type MainToRendererSignalingEvent =
   | { type: "native-stream-stats"; stats: NativeStreamStats }
   | { type: "native-stream-transition"; transition: NativeVideoTransition }
   | { type: "native-input-ready"; protocolVersion: number }
+  | { type: "native-streamer-crashed"; reason: string; queuedRemoteIce: IceCandidatePayload[] }
   | { type: "error"; message: string }
   | { type: "log"; message: string };
 

@@ -1,3 +1,5 @@
+export type UpscaleMode = "native" | "fsr" | "anime4k";
+
 /**
  * Client-side GPU post-processing applied to the decoded stream (web client mode only).
  * All values use UI-facing ranges; the renderer normalizes them for the shader.
@@ -17,6 +19,8 @@ export interface VideoShaderSettings {
   vibrance: number;
   /** Animated film grain amount, 0-100 (0 = off) */
   filmGrain: number;
+  /** Upscaling mode applied before color grading */
+  upscaleMode: UpscaleMode;
 }
 
 export const DEFAULT_VIDEO_SHADER_SETTINGS: Readonly<VideoShaderSettings> = Object.freeze({
@@ -27,6 +31,7 @@ export const DEFAULT_VIDEO_SHADER_SETTINGS: Readonly<VideoShaderSettings> = Obje
   brightness: 100,
   vibrance: 0,
   filmGrain: 0,
+  upscaleMode: "native",
 });
 
 function clampShaderValue(raw: unknown, min: number, max: number, fallback: number): number {
@@ -44,6 +49,8 @@ export function normalizeVideoShaderSettings(raw: unknown): VideoShaderSettings 
     return { ...defaults };
   }
   const candidate = raw as Partial<Record<keyof VideoShaderSettings, unknown>>;
+  const validModes: UpscaleMode[] = ["native", "fsr", "anime4k"];
+  const rawMode = String(candidate.upscaleMode ?? "").toLowerCase();
   return {
     enabled: candidate.enabled === true,
     sharpen: clampShaderValue(candidate.sharpen, 0, 100, defaults.sharpen),
@@ -52,6 +59,7 @@ export function normalizeVideoShaderSettings(raw: unknown): VideoShaderSettings 
     brightness: clampShaderValue(candidate.brightness, 50, 150, defaults.brightness),
     vibrance: clampShaderValue(candidate.vibrance, 0, 100, defaults.vibrance),
     filmGrain: clampShaderValue(candidate.filmGrain, 0, 100, defaults.filmGrain),
+    upscaleMode: validModes.includes(rawMode as UpscaleMode) ? (rawMode as UpscaleMode) : defaults.upscaleMode,
   };
 }
 
@@ -64,6 +72,7 @@ export function videoShaderHasVisibleEffect(settings: VideoShaderSettings): bool
       settings.contrast !== 100 ||
       settings.brightness !== 100 ||
       settings.vibrance > 0 ||
-      settings.filmGrain > 0)
+      settings.filmGrain > 0 ||
+      settings.upscaleMode !== "native")
   );
 }

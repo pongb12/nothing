@@ -188,6 +188,48 @@ export function SettingsInterfaceSection({ settings, showAll, handleChange, hand
 
           <div className="settings-row settings-row--toggle">
             <div className="settings-row-top settings-row-top--compact">
+              <label className="settings-label settings-label--wrap" htmlFor="settings-interface-server-selector-ping-weight">
+                <span className="settings-label-title">{t("settings.interface.serverSelectorPingWeight")}</span>
+              </label>
+              <span className="settings-value-badge">{Math.round(settings.serverSelectorPingWeight * 100)}%</span>
+            </div>
+            <SettingRange
+              id="settings-interface-server-selector-ping-weight"
+              className="settings-slider"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(settings.serverSelectorPingWeight * 100)}
+              normalize={(value) => value / 100}
+              onPreview={(value) => handlePreview("serverSelectorPingWeight", value)}
+              onCommit={(value) => handleChange("serverSelectorPingWeight", value)}
+            />
+            <span className="settings-subtle-hint">{t("settings.interface.serverSelectorPingWeightHint")}</span>
+          </div>
+
+          <div className="settings-row settings-row--toggle">
+            <div className="settings-row-top settings-row-top--compact">
+              <label className="settings-label settings-label--wrap" htmlFor="settings-interface-server-selector-queue-weight">
+                <span className="settings-label-title">{t("settings.interface.serverSelectorQueueWeight")}</span>
+              </label>
+              <span className="settings-value-badge">{Math.round(settings.serverSelectorQueueWeight * 100)}%</span>
+            </div>
+            <SettingRange
+              id="settings-interface-server-selector-queue-weight"
+              className="settings-slider"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(settings.serverSelectorQueueWeight * 100)}
+              normalize={(value) => value / 100}
+              onPreview={(value) => handlePreview("serverSelectorQueueWeight", value)}
+              onCommit={(value) => handleChange("serverSelectorQueueWeight", value)}
+            />
+            <span className="settings-subtle-hint">{t("settings.interface.serverSelectorQueueWeightHint")}</span>
+          </div>
+
+          <div className="settings-row settings-row--toggle">
+            <div className="settings-row-top settings-row-top--compact">
               <label className="settings-label settings-label--wrap" htmlFor="settings-interface-show-anti-afk-indicator">
                 <span className="settings-label-title">{t("settings.interface.showAntiAfkIndicator")}</span>
               </label>
@@ -286,6 +328,42 @@ export function SettingsInterfaceSection({ settings, showAll, handleChange, hand
               </label>
             </div>
             <span className="settings-subtle-hint">{t("settings.interface.escapeExitsFullscreenHint")}</span>
+          </div>
+
+          <div className="settings-row settings-row--toggle">
+            <div className="settings-row-top settings-row-top--compact">
+              <label className="settings-label settings-label--wrap" htmlFor="settings-interface-enable-game-mode">
+                <span className="settings-label-title">{t("settings.interface.enableGameMode")}</span>
+              </label>
+              <label className="settings-toggle">
+                <input
+                  id="settings-interface-enable-game-mode"
+                  type="checkbox"
+                  checked={settings.enableGameMode}
+                  onChange={(e) => handleChange("enableGameMode", e.target.checked)}
+                />
+                <span className="settings-toggle-track" />
+              </label>
+            </div>
+            <span className="settings-subtle-hint">{t("settings.interface.enableGameModeHint")}</span>
+          </div>
+
+          <div className="settings-row settings-row--toggle">
+            <div className="settings-row-top settings-row-top--compact">
+              <label className="settings-label settings-label--wrap" htmlFor="settings-interface-enable-perf-optimizer">
+                <span className="settings-label-title">{t("settings.interface.enablePerformanceOptimizer")}</span>
+              </label>
+              <label className="settings-toggle">
+                <input
+                  id="settings-interface-enable-perf-optimizer"
+                  type="checkbox"
+                  checked={settings.enablePerformanceOptimizer}
+                  onChange={(e) => handleChange("enablePerformanceOptimizer", e.target.checked)}
+                />
+                <span className="settings-toggle-track" />
+              </label>
+            </div>
+            <span className="settings-subtle-hint">{t("settings.interface.enablePerformanceOptimizerHint")}</span>
           </div>
 
             </div>

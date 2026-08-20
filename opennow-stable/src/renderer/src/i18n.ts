@@ -93,7 +93,16 @@ function getBrowserLocaleCandidates(): string[] {
 }
 
 function getInitialLocale(): string {
-  return readStoredLocale() ?? getBrowserLocaleCandidates()[0] ?? FALLBACK_LOCALE;
+  // This fork ships only en + vi and defaults to Vietnamese. An explicit
+  // stored choice wins; otherwise the browser language is honored when it
+  // maps to an available locale, and everything else falls back to Vietnamese.
+  const stored = readStoredLocale();
+  if (stored) return stored;
+  const browserLocale = getBrowserLocaleCandidates()[0];
+  if (browserLocale && browserLocale !== "vi" && browserLocale !== "en") {
+    return "vi";
+  }
+  return browserLocale ?? "vi";
 }
 
 function parseLocaleJson(locale: string, raw: string): TranslationTree | null {

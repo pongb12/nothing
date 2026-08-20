@@ -70,6 +70,10 @@ test("Linux runtime selects the renderer for the Electron windowing backend", ()
 });
 
 test("normalizes real and symlinked paths to the same comparison path", (t) => {
+  if (process.platform === "win32") {
+    t.skip("symlink creation requires Developer Mode or elevated privileges on Windows");
+    return;
+  }
   const root = mkdtempSync(join(tmpdir(), "opennow-native-path-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const runtime = join(root, "runtime");

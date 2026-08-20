@@ -6,6 +6,7 @@ import type {
   ActiveSessionInfo,
   AuthSession,
   DirectLaunchRequest,
+  ExistingSessionStrategy,
   GameInfo,
   LoginProvider,
   NativeStreamerShortcutAction,
@@ -81,7 +82,7 @@ import { resolveInstallToPlayStorageRegionUrl } from "./lib/launchOwnership";
 import { resolveAppLaunchMode } from "./lib/appLaunchMode";
 import { hasAnyEligiblePrintedWasteZone, isAllianceStreamingBaseUrl } from "./lib/printedWaste";
 import { getStreamPointerLockTarget, isStreamPointerLocked } from "./lib/pointerLock";
-import { normalizeMembershipTier } from "./lib/queueAds";
+import { normalizeMembershipTier, mergePolledSessionState, shouldUseQueueAdPolling } from "./lib/queueAds";
 import { clearRuntimeSnapshot, type RuntimeSnapshot } from "./lib/runtimeSnapshot";
 import { getEnabledSessionProxyUrl } from "./lib/sessionProxy";
 import {
@@ -91,11 +92,14 @@ import {
   shouldShowFreeTierSessionWarnings,
 } from "./lib/sessionWarnings";
 import {
+  isSessionInQueue,
+  isSessionReadyForConnect,
   isStreamVideoReady,
   toLoadingStatus,
 } from "./lib/sessionState";
 import { defaultDiagnostics } from "./lib/streamDiagnostics";
 import { selectRecoveryCandidate } from "./lib/streamRecoveryDecisions";
+import { StreamHealthAggregator } from "./utils/streamHealthAggregator";
 import { applyAccentColor, applyTheme, applyTranslucentUI } from "./lib/uiCustomization";
 import { useTranslation } from "./i18n";
 
@@ -146,6 +150,8 @@ const FREE_TIER_30_MIN_WARNING_SECONDS = 30 * 60;
 const FREE_TIER_15_MIN_WARNING_SECONDS = 15 * 60;
 const FREE_TIER_FINAL_MINUTE_WARNING_SECONDS = 60;
 const STREAM_WARNING_VISIBILITY_MS = 15 * 1000;
+const SESSION_READY_POLL_INTERVAL_MS = 2000;
+const SESSION_AD_POLL_INTERVAL_MS = 30000;
 
 type AppPage = "home" | "library" | "settings";
 type ExitPromptState = { open: boolean; gameTitle: string };
@@ -258,7 +264,9 @@ export function App(): JSX.Element {
 
   const [exitPrompt, setExitPrompt] = useState<ExitPromptState>({ open: false, gameTitle: t("app.labels.game") });
 
-  const [settingsFocusSection, setSettingsFocusSection] = useState<"account" | undefined>();
+  const [settingsFocusSection, setSettingsFocusSection] = useState<
+    "account" | "stream" | "native-streamer" | "game" | "audio" | "input" | "interface" | "about" | "thanks" | "stream-health" | undefined
+  >();
   const {
     open: controllerModePromptOpen,
     dismiss: dismissControllerModePrompt,
@@ -274,6 +282,8 @@ export function App(): JSX.Element {
   const sessionElapsedSeconds = useElapsedSeconds(sessionStartedAtMs, streamStatus === "streaming");
   const isStreaming = streamStatus === "streaming";
   const [shortcutCaptureActive, setShortcutCaptureActive] = useState(false);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+  const healthAggregatorRef = useRef<StreamHealthAggregator | null>(null);
   // freeTier/session-limit derived state is computed after auth/catalog hooks
 
 
@@ -393,6 +403,28 @@ export function App(): JSX.Element {
 
   useEffect(() => {
     isStreamingRef.current = streamStatus === "streaming";
+  }, [streamStatus]);
+
+  const previousStreamStatusRef = useRef<StreamStatus>("idle");
+  useEffect(() => {
+    const previous = previousStreamStatusRef.current;
+    previousStreamStatusRef.current = streamStatus;
+    if (previous === streamStatus) return;
+    if (streamStatus === "streaming") {
+      void window.openNow.notifyGameModeStreamStarted().catch((error) => {
+        console.warn("[GameMode] Failed to enable Windows Game Mode:", error);
+      });
+      void window.openNow.notifyPerfOptimizerStreamStarted().catch((error) => {
+        console.warn("[PerfOptimizer] Failed to apply performance optimizations:", error);
+      });
+    } else if (previous === "streaming") {
+      void window.openNow.notifyGameModeStreamStopped().catch((error) => {
+        console.warn("[GameMode] Failed to restore Windows Game Mode:", error);
+      });
+      void window.openNow.notifyPerfOptimizerStreamStopped().catch((error) => {
+        console.warn("[PerfOptimizer] Failed to restore performance optimizations:", error);
+      });
+    }
   }, [streamStatus]);
 
   useEffect(() => {
@@ -1891,6 +1923,30 @@ export function App(): JSX.Element {
       return false;
     }
 
+    // Fast path: try signaling-only reconnect (same session) before any teardown.
+    // The main process retains the last connect payload and reconnects in place;
+    // the server then re-sends the offer, which the existing offer handler re-applies.
+    if (window.openNow.canReconnectSignaling) {
+      try {
+        const canFastReconnect = await window.openNow.canReconnectSignaling();
+        if (canFastReconnect) {
+          setStreamStatus("connecting");
+          const fastReconnected = await window.openNow.reconnectSignaling();
+          if (fastReconnected && isRecoveryGenerationCurrent(recoveryGeneration)) {
+            console.log("[Recovery] Signaling-only reconnect succeeded; awaiting renewed offer");
+            return true;
+          }
+          if (!isRecoveryGenerationCurrent(recoveryGeneration)) {
+            console.log("[Recovery] Aborting recovery after fast reconnect due to stale generation");
+            return false;
+          }
+          console.log("[Recovery] Signaling-only reconnect failed; falling back to full session recovery");
+        }
+      } catch (error) {
+        console.warn("[Recovery] Signaling-only reconnect threw; falling back to full session recovery", error);
+      }
+    }
+
     const attemptPromise = (async (): Promise<boolean> => {
       clientRef.current?.dispose();
       clientRef.current = null;
@@ -2097,6 +2153,12 @@ export function App(): JSX.Element {
     diagnosticsStore,
     handleExpectedNativeSessionClose,
     markDiscordStreamStarted,
+    onStreamStats: (stats) => {
+      if (!healthAggregatorRef.current) {
+        healthAggregatorRef.current = new StreamHealthAggregator();
+      }
+      healthAggregatorRef.current.update(stats);
+    },
     refreshNavbarActiveSession,
     resetLaunchRuntime,
     scheduleStableRecoveryReset,
@@ -3207,6 +3269,7 @@ export function App(): JSX.Element {
                 toggleMicrophone: formatShortcutForDisplay(settings.shortcutToggleMicrophone, isMac),
                 screenshot: shortcuts.screenshot.canonical,
                 recording: shortcuts.recording.canonical,
+                toggleHud: formatShortcutForDisplay(settings.shortcutToggleHud, isMac),
               }}
               hideStreamButtons={settings.hideStreamButtons}
               serverRegion={session?.serverIp}
@@ -3323,6 +3386,8 @@ export function App(): JSX.Element {
                 actionLabel: launchError.actionLabel,
               } : undefined}
               onErrorAction={launchError?.action ? handleLaunchErrorAction : undefined}
+              reconnectAttempt={reconnectAttempt}
+              maxReconnectAttempts={SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS.length}
               onCancel={() => {
                 if (launchError) {
                   void handleDismissLaunchError();
@@ -3351,7 +3416,6 @@ export function App(): JSX.Element {
           onSettingChange={updateSetting}
           onClose={handleCloseSettings}
           focusSection={settingsFocusSection}
-          onOpenWhatsNew={handleOpenWhatsNew}
           onOpenFeedback={() => setFeedbackOpen(true)}
         />
 
@@ -3376,6 +3440,8 @@ export function App(): JSX.Element {
         <QueueServerSelectModal
           game={queueModalGame}
           initialQueueData={queueModalData}
+          pingWeight={settings.serverSelectorPingWeight}
+          queueWeight={settings.serverSelectorQueueWeight}
           onConfirm={handleQueueModalConfirm}
           onCancel={handleQueueModalCancel}
         />

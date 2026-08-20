@@ -168,6 +168,11 @@ export type NativeStreamerEvent =
       transition: NativeVideoTransition;
     }
   | {
+      type: "native-streamer-crashed";
+      reason: string;
+      queuedRemoteIce: IceCandidatePayload[];
+    }
+  | {
       type: "stats";
       stats: NativeStreamStats;
     }

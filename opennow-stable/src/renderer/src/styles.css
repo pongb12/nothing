@@ -7926,6 +7926,53 @@ button.game-card-store-chip.owned.active:hover {
   letter-spacing: 0.02em;
 }
 
+/* ── Stream Health Chip ──────────────────── */
+.sv-health-chip {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--health-color, #94a3b8);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  z-index: 50;
+  white-space: nowrap;
+}
+
+.sv-health-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--health-color, #94a3b8);
+  flex: none;
+}
+
+.sv-health-chip--good {
+  --health-color: #4ade80;
+}
+
+.sv-health-chip--fair {
+  --health-color: #fbbf24;
+}
+
+.sv-health-chip--poor {
+  --health-color: #f87171;
+}
+
+.sv-health-chip--connecting {
+  --health-color: #94a3b8;
+}
+
 .sv-fs:focus,
 .sv-fs:focus-visible {
   outline: none;

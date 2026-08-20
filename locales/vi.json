@@ -30,7 +30,10 @@
       "showInFolder": "Hiện trong thư mục",
       "sort": "Sắp xếp",
       "stop": "Dừng",
-      "switch": "Chuyển đổi"
+      "switch": "Chuyển đổi",
+      "exit": "Thoát OpenNOW",
+      "readMore": "Đọc thêm",
+      "showLess": "Thu gọn"
     },
     "status": {
       "checking": "Đang kiểm tra",
@@ -45,7 +48,8 @@
       "saved": "Đã lưu",
       "testing": "Đang kiểm tra...",
       "unknown": "Không xác định",
-      "upToDate": "Đã cập nhật"
+      "upToDate": "Đã cập nhật",
+      "sessionActive": "Phiên đang hoạt động"
     },
     "units": {
       "bitrateMbps": "{{value}} Mbps",
@@ -181,7 +185,8 @@
       "purchaseUnavailable": "Không thể mua",
       "playNow": "Chơi Ngay",
       "variant": "{{variant}}",
-      "storeCount": "{{count}} cửa hàng"
+      "storeCount": "{{count}} cửa hàng",
+      "cloudGame": "Trò chơi Đám mây"
     }
   },
   "library": {
@@ -244,7 +249,23 @@
       "noGamesMatch": "Không có trò chơi nào khớp \"{{query}}\"",
       "noFilteredGames": "Không có trò chơi nào khớp các bộ lọc đó",
       "tryAdjustingFilters": "Hãy thử xóa bộ lọc hoặc thay đổi tìm kiếm của bạn."
-    }
+    },
+    "rows": {
+      "continuePlaying": "Tiếp tục chơi",
+      "recentlyAdded": "Mới thêm",
+      "allGames": "Tất cả trò chơi"
+    },
+    "changeStore": "Đổi cửa hàng",
+    "detailLabels": {
+      "developer": "Nhà phát triển",
+      "publisher": "Nhà phát hành",
+      "players": "Người chơi",
+      "genres": "Thể loại",
+      "controls": "Điều khiển",
+      "nvidiaTech": "Công nghệ NVIDIA"
+    },
+    "screenshotNumber": "Ảnh chụp màn hình {{index}}",
+    "viewDetails": "Chi tiết"
   },
   "gameCard": {
     "selectGame": "Chọn {{title}}",
@@ -256,18 +277,22 @@
       "maintenance": "Đang bảo trì",
       "updating": "Đang cập nhật",
       "unavailable": "Không khả dụng"
-    }
+    },
+    "viewDetails": "Xem chi tiết",
+    "viewDetailsFor": "Xem chi tiết {{title}}"
   },
   "streamLoading": {
     "labels": {
       "launchError": "Lỗi Khởi chạy",
       "nowLoading": "Đang Tải",
-      "adQueue": "Hàng đợi Quảng cáo"
+      "adQueue": "Hàng đợi Quảng cáo",
+      "launchProgress": "Tiến trình khởi chạy trò chơi"
     },
     "steps": {
       "queue": "Hàng đợi",
       "setup": "Thiết lập",
-      "ready": "Sẵn sàng"
+      "ready": "Sẵn sàng",
+      "connect": "Kết nối"
     },
     "status": {
       "gameLaunchFailed": "Khởi chạy trò chơi thất bại",
@@ -289,10 +314,36 @@
       "advertisementInProgress": "Quảng cáo đang diễn ra",
       "mediaWillAppear": "Nội dung quảng cáo sẽ xuất hiện ở đây ngay khi có sẵn.",
       "advertisement": "Quảng cáo",
-      "titledAdvertisement": "Quảng cáo {{title}}"
+      "titledAdvertisement": "Quảng cáo {{title}}",
+      "mute": "Tắt tiếng",
+      "unmute": "Bật tiếng",
+      "muteAdvertisement": "Tắt tiếng quảng cáo",
+      "unmuteAdvertisement": "Bật tiếng quảng cáo"
     },
     "actions": {
       "cancelLoading": "Hủy tải"
+    },
+    "detail": {
+      "queueMoving": "Hàng đợi trực tiếp đang di chuyển. Vị trí của bạn đã được giữ ở #{{position}}.",
+      "findingCapacity": "Đang tìm rig đám mây tốt nhất có sẵn cho phiên này.",
+      "rigReserved": "Đã đặt trước rig chơi game. Đang áp dụng cấu hình phiên của bạn.",
+      "servicesStarting": "Đang khởi động dịch vụ trò chơi và chuẩn bị màn hình từ xa.",
+      "mediaHandshake": "Đang thương lượng kênh video và đầu vào độ trễ thấp."
+    },
+    "cozy": {
+      "queue": "Thoải mái nào. Chúng tôi sẽ giữ vị trí của bạn và đưa trò chơi đến khi sẵn sàng.",
+      "setup": "Rig đám mây của bạn đã được đặt trước và đang được thiết lập cho bạn.",
+      "starting": "Trò chơi đang khởi động trên rig đám mây của bạn.",
+      "connecting": "Trò chơi đã sẵn sàng. Đang chờ khung hình rõ đầu tiên.",
+      "next": "Tiếp theo"
+    },
+    "telemetry": {
+      "queuePosition": "Vị trí hàng đợi",
+      "calculating": "Đang tính",
+      "cleared": "Đã xóa",
+      "elapsed": "Đã trôi qua",
+      "session": "Phiên",
+      "protected": "Đã bảo vệ"
     }
   },
   "queue": {
@@ -373,7 +424,73 @@
       "timeRemainingShort": "Còn",
       "inputQueuePressure": "Áp lực hàng đợi đầu vào (byte đệm và xả chậm)",
       "inputChannelState": "Trạng thái kênh đầu vào đáng tin cậy một phần và byte xếp hàng",
-      "mouseFlushCadence": "Nhịp xả chuột và tốc độ gói"
+      "mouseFlushCadence": "Nhịp xả chuột và tốc độ gói",
+      "codecFallbackFrom": "Đã thương lượng codec dự phòng; yêu cầu {{codec}}",
+      "codecRequestedShort": "yêu cầu {{codec}}",
+      "title": "Luồng phát",
+      "fpsUnit": "(FPS)",
+      "msUnit": "(ms)",
+      "game": "TRÒ CHƠI",
+      "stream": "LUỒNG PHÁT",
+      "ping": "PING",
+      "stability": "Độ ổn định",
+      "bandwidth": "Băng thông",
+      "frameLoss": "Mất khung hình",
+      "totalAvailable": "Tổng khả dụng",
+      "targetBitrate": "Bitrate mục tiêu",
+      "totalUsed": "Tổng đã dùng",
+      "streamSection": "Luồng phát",
+      "resolution": "Độ phân giải",
+      "codec": "Codec",
+      "codecFallback": "{{requested}} không thương lượng được → {{negotiated}}",
+      "codecFallbackShort": "{{requested}} → {{negotiated}}",
+      "serverLocation": "Vị trí máy chủ",
+      "framePipeline": "Đường ống khung hình",
+      "serverRx": "Máy chủ nhận",
+      "serverRxHint": "Khung hình nhận từ máy chủ mỗi giây",
+      "localDecode": "Giải mã cục bộ",
+      "localDecodeHint": "Khung hình giải mã cục bộ mỗi giây — thấp hơn tốc độ nhận nghĩa là bộ giải mã cục bộ đang là nút thắt cổ chai",
+      "frameDecodeTime": "Thời gian giải mã",
+      "frameDecodeTimeHint": "Thời gian trung bình để giải mã một khung hình — trên 16,7ms không thể duy trì 60fps",
+      "jitter": "Jitter",
+      "transport": "Phương thức truyền",
+      "shaderFx": "Shader FX",
+      "on": "Bật",
+      "nativeRenderer": "Bộ kết xuất gốc",
+      "fpsValue": "{{value}} fps",
+      "millisecondsValue": "{{value}} ms",
+      "lagReasonNetwork": "Mạng",
+      "lagReasonDecode": "Giải mã",
+      "lagReasonInput": "Đầu vào",
+      "lagReasonRender": "Kết xuất",
+      "lagReasonStable": "Ổn định",
+      "lagReasonUnknown": "Không xác định",
+      "rttSpikeAlert": "RTT tăng đột biến {{value}}ms",
+      "frameLossAlert": "Mất {{value}}% khung hình",
+      "packetLossAlert": "Mất {{value}}% gói tin",
+      "shaderActiveCompact": "Shader FX bật",
+      "shaderActiveHint": "Hậu xử lý WebGL phía máy khách đang áp dụng hiệu ứng hiển thị lên khung hình luồng phát",
+      "activeValue": "đang hoạt động",
+      "idleValue": "rảnh",
+      "inUseValue": "đang dùng",
+      "notActiveValue": "không hoạt động",
+      "offValue": "tắt",
+      "noneValue": "không",
+      "unknownValue": "không xác định",
+      "advancedTiming": "Giải mã {{decode}}ms · Kết xuất {{render}}ms · Bộ đệm Jitter {{jitterBuffer}}ms · Jitter {{jitter}}ms",
+      "advancedInputQueue": "Hàng đợi đầu vào {{buffered}}KB · đỉnh {{peak}}KB · mất {{drops}} · lịch {{scheduling}}ms · dư {{residual}}px",
+      "advancedMouseFlush": "Flush chuột {{interval}}ms · {{rate}}/s · PR {{partiallyReliable}}",
+      "advancedGstreamerEnabled": "GStreamer bật · {{state}}",
+      "advancedGstreamerDisabled": "GStreamer tắt · Chromium WebRTC",
+      "advancedIceCandidate": "Ứng viên ICE {{transport}}",
+      "advancedShaderActive": "Shader FX đang hoạt động (hậu xử lý WebGL)",
+      "advancedDecoderRecovery": "Phục hồi bộ giải mã {{state}} · thử {{attempts}} · hành động {{action}}",
+      "advancedRequestedFps": " · yêu cầu {{value}}fps",
+      "advancedPendingFrames": " · đang chờ {{value}}",
+      "advancedFlushCounts": " · flush {{partial}}/{{complete}}",
+      "advancedNativeTransition": "Chuyển đổi gốc {{transition}} · hàng đợi {{queue}} · caps {{caps}}{{requested}}{{pending}}{{flush}}",
+      "advancedStreamFeatures": "Tính năng luồng yêu cầu {{requested}} · chốt {{finalized}}",
+      "advancedLagSource": "Nguồn trễ {{source}} · {{detail}}"
     },
     "controls": {
       "antiAfkEnabled": "Anti-AFK đã bật",
@@ -410,7 +527,21 @@
       "title": "Bản ghi",
       "delete": "Xóa bản ghi",
       "scrollLeft": "Cuộn bản ghi sang trái",
-      "scrollRight": "Cuộn bản ghi sang phải"
+      "scrollRight": "Cuộn bản ghi sang phải",
+      "settingsTitle": "Cài đặt Ghi hình",
+      "settingsNextRecording": "Thay đổi áp dụng cho lần ghi tiếp theo.",
+      "resolution": "Độ phân giải",
+      "frameRate": "Tốc độ khung hình",
+      "bitrate": "Bitrate",
+      "performanceHint": "Việc ghi hình bị giới hạn để bảo vệ phát lại trực tiếp. Độ phân giải và tốc độ khung hình cao hơn vẫn làm tăng công việc mã hóa cục bộ.",
+      "codec": "Codec: {{codec}}",
+      "activeProfile": "{{resolution}} · {{fps}} FPS · {{bitrate}}",
+      "record": "Ghi hình",
+      "recording": "Đang ghi {{duration}}",
+      "starting": "Đang bắt đầu…",
+      "finalizing": "Đang hoàn tất…",
+      "start": "Bắt đầu",
+      "stop": "Dừng"
     },
     "shortcuts": {
       "empty": "Phím tắt không thể để trống.",
@@ -445,7 +576,9 @@
       "input": "Đầu vào",
       "interface": "Giao diện",
       "about": "Giới thiệu",
-      "thanks": "Cảm ơn"
+      "thanks": "Cảm ơn",
+      "diagnostics": "Chẩn đoán",
+      "console": "Bảng điều khiển"
     },
     "navGroups": {
       "account": "Tài khoản",
@@ -459,7 +592,9 @@
       "autoBest": "Tự động (Tốt nhất)",
       "searchPlaceholder": "Tìm khu vực...",
       "refreshPing": "Làm mới ping",
-      "noRegionsMatch": "Không có khu vực nào khớp \"{{query}}\""
+      "noRegionsMatch": "Không có khu vực nào khớp \"{{query}}\"",
+      "serverRegion": "Vùng máy chủ",
+      "serverRegionHint": "Chọn một vùng cụ thể hoặc để OpenNOW dùng tuyến có độ trễ thấp nhất."
     },
     "persistentStorage": {
       "title": "Bộ nhớ Liên tục",
@@ -572,8 +707,28 @@
       },
       "experimentalL4SRequest": "Yêu cầu L4S Thử nghiệm",
       "experimentalL4SRequestHint": "Yêu cầu tính năng phát trực tuyến L4S của GeForce NOW trên các phiên mới được tạo. Điều này không tự thay đổi hành vi WebRTC của trình duyệt và có thể bị dịch vụ hoặc đường mạng bỏ qua.",
-      "launchInConsoleMode": "Chế độ Console (TV / Màn hình Lớn)",
-      "launchInConsoleModeHint": "Khởi động OpenNOW toàn màn hình với Chế độ Điều khiển được bật, giống như Chế độ TV của GeForce NOW. Các phiên yêu cầu NVIDIA khởi chạy trò chơi thân thiện với tay cầm (màn hình lớn) khi Chế độ Console hoặc Chế độ Điều khiển đang hoạt động."
+      "profile": "Hồ sơ chất lượng",
+      "profileHint": "Đặt độ phân giải, tốc độ khung hình và trần băng thông của luồng phát.",
+      "codecAndColor": "Codec & Màu sắc",
+      "codecAndColorHint": "Chọn định dạng giải mã ưa thích, dự phòng an toàn và định dạng màu.",
+      "codecAutoPick": "Tự động ({{codec}})",
+      "codecAutoHint": "Chọn codec tốt nhất có sẵn cho giải mã WebRTC trên thiết bị này.",
+      "codecManualHint": "Lựa chọn thủ công được dùng khi được hỗ trợ; thương lượng có thể chuyển về dự phòng an toàn.",
+      "codecUnsupported": "Không khả dụng trên thiết bị này",
+      "fallbackCodec": "Codec dự phòng",
+      "fallbackCodecHint": "Được dùng nếu codec yêu cầu bị từ chối. Tự động giữ mọi codec được hỗ trợ.",
+      "recordingResolution": "Độ phân giải ghi hình",
+      "recordingFps": "FPS ghi hình",
+      "session": "Phiên & Tương thích",
+      "sessionHint": "Định tuyến proxy áp dụng cho yêu cầu danh mục, tạo phiên và kiểm tra hàng đợi.",
+      "gfnLaunchMode": "Chế độ Khởi chạy GeForce NOW",
+      "gfnLaunchModeHint": "Nhận dạng máy khách và yêu cầu tính năng chỉ được gửi khi OpenNOW tạo phiên GeForce NOW mới.",
+      "processing": "Xử lý video",
+      "processingHint": "Hiệu ứng cục bộ tùy chọn áp dụng sau khi trình duyệt giải mã mỗi khung hình.",
+      "identifyAsSteamDeck": "Nhận dạng là Steam Deck",
+      "identifyAsSteamDeckHint": "Nhận dạng là máy khách GFN Steam Deck để mở khóa độ phân giải riêng cho Deck và 90 FPS. Tùy chọn video tự làm mới.",
+      "identifyAsConsole": "Nhận dạng là Bảng điều khiển",
+      "identifyAsConsoleHint": "Yêu cầu GeForce NOW khởi chạy trò chơi ở chế độ thân thiện với tay cầm để các trình khởi chạy như Steam có thể bắt đầu ở Big Picture. Chỉ ảnh hưởng phiên GFN mới; không toàn màn hình OpenNOW hay bật shell bảng điều khiển."
     },
     "videoFilters": {
       "title": "Bộ lọc Video",
@@ -598,7 +753,9 @@
       "decode": "Giải mã",
       "encode": "Mã hóa",
       "profiles": "Hồ sơ:",
-      "linuxHardwareHint": "Chẩn đoán Linux AppImage dùng báo cáo WebRTC/MediaCapabilities của Chromium. Giải mã phần cứng phụ thuộc vào bản dựng Chromium và ngăn xếp GPU/video của distro: hệ thống x64 có thể cần driver VA-API/NVIDIA VA-API, trong khi hỗ trợ ARM V4L2 phụ thuộc vào việc Chromium/Electron có hiển thị bộ giải mã đó hay không."
+      "linuxHardwareHint": "Chẩn đoán Linux AppImage dùng báo cáo WebRTC/MediaCapabilities của Chromium. Giải mã phần cứng phụ thuộc vào bản dựng Chromium và ngăn xếp GPU/video của distro: hệ thống x64 có thể cần driver VA-API/NVIDIA VA-API, trong khi hỗ trợ ARM V4L2 phụ thuộc vào việc Chromium/Electron có hiển thị bộ giải mã đó hay không.",
+      "gpuDriverLine": "{{gpu}} · trình điều khiển {{version}}",
+      "quickSyncHint": "Giải mã GPU đang hoạt động, nhưng mã hóa H.264 đang dùng CPU. Cài trình điều khiển đồ họa đầy đủ có thể khôi phục bộ mã hóa Media Foundation phần cứng."
     },
     "colorQuality": {
       "mostCompatible": "Tương thích nhất",
@@ -667,7 +824,12 @@
       "screenshot": "Chụp màn hình",
       "recording": "Ghi hình",
       "toggleStreamSidebar": "Bật/Tắt thanh bên luồng phát",
-      "shortcutHint": "Nhấp vào trường và nhấn phím để gán, hoặc dán phím tắt ({{examples}}). Escape hủy tập trung. Toàn màn hình: {{fullscreen}}. Dừng: {{stop}}. Mic: {{mic}}. Chụp màn hình: {{screenshot}}. Ghi hình: {{recording}}."
+      "shortcutHint": "Nhấp vào trường và nhấn phím để gán, hoặc dán phím tắt ({{examples}}). Escape hủy tập trung. Toàn màn hình: {{fullscreen}}. Dừng: {{stop}}. Mic: {{mic}}. Chụp màn hình: {{screenshot}}. Ghi hình: {{recording}}.",
+      "behavior": "Hành vi đầu vào",
+      "behaviorDescription": "Bàn phím, tay cầm, clipboard và con trỏ trong các phiên phát trực tuyến.",
+      "mouse": "Chuột",
+      "mouseDescription": "Độ nhạy và tăng tốc con trỏ áp dụng khi trò chơi có tiêu điểm đầu vào.",
+      "shortcutsDescription": "Phím tắt cho điều khiển luồng phát và hành động phiên phổ biến."
     },
     "interface": {
       "appearance": "Giao diện",
@@ -693,18 +855,22 @@
       "showStatsOnStreamLaunchHint": "Tự động hiện lớp phủ thống kê khi luồng phát mới bắt đầu.",
       "hideServerSelector": "Ẩn Trình chọn Máy chủ",
       "hideServerSelectorHint": "Bỏ qua hộp thoại chọn máy chủ miễn phí và luôn khởi chạy với định tuyến mặc định của OpenNOW.",
+      "serverSelectorPingWeight": "Trọng số Độ trễ Trình chọn Máy chủ",
+      "serverSelectorPingWeightHint": "Mức độ ảnh hưởng của độ trễ (ping) đến máy chủ miễn phí được chọn tự động. Cao hơn = ưu tiên máy chủ gần hơn.",
+      "serverSelectorQueueWeight": "Trọng số Hàng đợi Trình chọn Máy chủ",
+      "serverSelectorQueueWeightHint": "Mức độ ảnh hưởng của vị trí hàng đợi đến máy chủ miễn phí được chọn tự động. Cao hơn = ưu tiên hàng đợi ngắn hơn.",
       "showAntiAfkIndicator": "Hiện Chỉ báo Chống AFK",
       "showAntiAfkIndicatorHint": "Hiện huy hiệu ANTI-AFK ON khi Chống AFK được bật trong khi phát trực tuyến.",
       "autoFullScreen": "Tự động Toàn màn hình",
       "autoFullScreenHint": "Tự động vào toàn màn hình khi kết nối hoặc bắt đầu phiên.",
-      "controllerMode": "Chế độ Điều khiển",
-      "controllerModeHint": "Dùng giao diện bảng điều khiển màn hình lớn với gợi ý nút tay cầm và bố trí thư viện ngang.",
       "escapeExitsFullscreen": "Escape Thoát Toàn màn hình",
       "escapeExitsFullscreenHint": "Khi bật, nhấn Escape sẽ thoát toàn màn hình. Khi tắt (mặc định), Escape được chuyển tiếp đến trò chơi khi chuột đang ở chế độ khóa con trỏ.",
       "discordRichPresence": "Discord Rich Presence",
       "discordRichPresenceHint": "Hiện trò chơi bạn đang phát trực tuyến dưới dạng hoạt động Discord, bao gồm thời gian đã chơi.",
       "enableGameMode": "Chế độ Chơi Game Windows",
       "enableGameModeHint": "Bật Chế độ Chơi Game Windows khi đang phát trực tuyến để giảm hoạt động nền và cải thiện độ trễ.",
+      "enablePerformanceOptimizer": "Tối ưu Hiệu suất Windows",
+      "enablePerformanceOptimizerHint": "Khi đang phát trực tuyến: tăng mức ưu tiên OpenNOW, tắt ghi nền Game DVR và chuyển sang gói nguồn Hiệu suất Cao (các bước cần quyền quản trị được tự động bỏ qua).",
       "disableFullscreenOptimizations": "Tắt Tối ưu hóa Toàn màn hình",
       "disableFullscreenOptimizationsHint": "Áp dụng cờ --disable-fullscreen-optimizations để cải thiện hành vi alt-tab trên Windows 11.",
       "fullscreenMonitor": "Màn hình Toàn màn hình",
@@ -721,7 +887,24 @@
       "sessionTimerVisibleTimeHint": "Thời gian bộ đếm phiên hiển thị mỗi lần xuất hiện.",
       "sessionTimerDisabledHint": "Tắt bộ đếm thời gian phiên sẽ dừng hiển thị bộ đếm thời gian trực tiếp hoàn toàn. Chỉ báo thời gian chơi còn lại không thay đổi.",
       "off": "Tắt",
-      "everyMinutes": "Mỗi {{count}} ph"
+      "everyMinutes": "Mỗi {{count}} ph",
+      "appearanceDescription": "Ngôn ngữ, chủ đề, độ trong suốt và cách trình bày điểm nhấn trên OpenNOW.",
+      "behavior": "Hành vi ứng dụng",
+      "behaviorDescription": "Hiển thị lớp phủ, nhắc nhở và hành vi toàn màn hình trong sử dụng hàng ngày.",
+      "libraryAndPresence": "Thư viện & Hiện diện",
+      "libraryAndPresenceDescription": "Mật độ thư viện và cách OpenNOW thể hiện hoạt động của bạn bên ngoài ứng dụng.",
+      "antiAfkReminderInterval": "Khoảng nhắc Chống AFK",
+      "antiAfkReminderIntervalHint": "Hiện nhắc kích hoạt Chống AFK ngắn theo khoảng thời gian này khi chỉ báo cố định bị ẩn (0 tắt nhắc nhở).",
+      "antiAfkReminderDuration": "Thời gian hiển thị nhắc Chống AFK",
+      "antiAfkReminderDurationHint": "Mỗi nhắc kích hoạt Chống AFK định kỳ hiển thị trong bao lâu.",
+      "showSessionReport": "Hiện báo cáo phiên",
+      "showSessionReportHint": "Hiện tóm tắt chất lượng đo được sau mỗi luồng phát hoàn tất.",
+      "statsOverlayPosition": "Vị trí lớp phủ thống kê",
+      "statsOverlayPositionHint": "Chọn góc neo HUD thống kê luồng phát.",
+      "posBottomLeft": "Dưới trái",
+      "posBottomRight": "Dưới phải",
+      "posTopLeft": "Trên trái",
+      "posTopRight": "Trên phải"
     },
     "about": {
       "applicationUpdates": "Cập nhật Ứng dụng",
@@ -757,7 +940,22 @@
         "updateAvailable": "Có bản cập nhật",
         "downloading": "Đang tải",
         "readyToInstall": "Sẵn sàng cài đặt"
-      }
+      },
+      "updates": "Cập nhật",
+      "updatesDescription": "Ghi chú phát hành, kênh cập nhật và hành vi cập nhật ứng dụng tự động.",
+      "supportAndPrivacy": "Hỗ trợ & Quyền riêng tư",
+      "supportAndPrivacyDescription": "Chẩn đoán, phản hồi và nhật ký bạn có thể chia sẻ khi cần trợ giúp.",
+      "localData": "Dữ liệu cục bộ",
+      "localDataDescription": "Ảnh nghệ thuật và siêu dữ liệu thư viện đã lưu trên thiết bị này.",
+      "updateChannel": "Kênh cập nhật",
+      "updateChannelHint": "Chọn Stable cho bản phát hành thông thường hoặc Nightly để xem trước bản mới nhất từ nhánh dev.",
+      "updateChannelStable": "Stable (Mặc định)",
+      "updateChannelNightly": "Nightly",
+      "updateChannelNightlyHint": "Bản Nightly có thể kém ổn định hơn. Chuyển kênh sẽ lập tức kiểm tra bản cập nhật có sẵn.",
+      "errorReporting": "Gửi chẩn đoán ẩn danh",
+      "errorReportingHint": "Gửi báo cáo sự cố ẩn danh và số lần mở ứng dụng (ID cài đặt, phiên bản, hệ điều hành). Không bao giờ gồm tài khoản NVIDIA, thư viện trò chơi hay nội dung chơi game.",
+      "sendFeedback": "Gửi phản hồi",
+      "sendFeedbackHint": "Chia sẻ báo cáo lỗi hoặc ý tưởng với đội ngũ OpenNOW."
     },
     "nativeStreamer": {
       "title": "Bộ phát Gốc",
@@ -795,14 +993,36 @@
       "lowestLatency": "Độ trễ Thấp nhất",
       "smoothGsync": "G-Sync Mượt mà",
       "framePacingHint": "Độ trễ Thấp nhất tránh điều chỉnh G-Sync và tốt nhất cho cảm giác chuột. G-Sync Mượt mà có thể giảm xé hình, nhưng có thể giới hạn kết xuất ở tần số làm tươi màn hình.",
-      "nativeBackendAuto": "Dùng đường dẫn gốc mặc định cho phiên",
-      "nativeBackendD3d12": "Dùng bộ giải mã và kết xuất D3D12",
-      "nativeBackendD3d11": "Dùng bộ giải mã và kết xuất D3D11",
-      "runtimeBundledUsed": "Đang dùng Môi trường Đi kèm",
-      "runtimeBundledFound": "Đã tìm thấy Môi trường Đi kèm",
-      "runtimeSystem": "Môi trường Hệ thống",
-      "runtimeMissing": "Thiếu Môi trường",
-      "runtimeUnknown": "Môi trường Không xác định"
+      "runtime": "Runtime",
+      "runtimeDescription": "Bật streamer thử nghiệm và kiểm tra mức sẵn sàng GStreamer cục bộ.",
+      "videoOutput": "Đầu ra video",
+      "videoOutputDescription": "Khả năng phần cứng, backend kết xuất, nhịp khung hình và chế độ cửa sổ.",
+      "thisPc": "Máy này",
+      "supportedVideoBackends": "Tương thích backend",
+      "hardwarePathsReady": "{{count}} đường phần cứng sẵn sàng",
+      "hardwarePathsReady_plural": "{{count}} đường phần cứng sẵn sàng",
+      "supported": "Hỗ trợ",
+      "unavailable": "Không khả dụng",
+      "autoPick": "Tự chọn",
+      "selected": "Đã chọn",
+      "codecSupport": "Hỗ trợ codec",
+      "noRenderer": "Không có bộ kết xuất",
+      "systemMemory": "Bộ nhớ hệ thống",
+      "noCodecsAvailable": "Không phát hiện codec tương thích cho backend này.",
+      "probingBackends": "Đang kiểm tra trình điều khiển GPU và plugin GStreamer đã cài…",
+      "activePath": "Đường đang dùng",
+      "capabilityProbeHint": "Làm mới trạng thái streamer để kiểm tra các backend video máy này hỗ trợ.",
+      "backendUnavailableOnPc": "Backend này không được hỗ trợ bởi trình điều khiển GPU và plugin GStreamer đã cài.",
+      "renderMode": "Chế độ kết xuất",
+      "renderModeInternal": "Nội bộ (Một cửa sổ)",
+      "renderModeExternal": "Ngoài (Nổi)",
+      "renderModeHint": "Nội bộ (mặc định) nhúng video gốc vào cửa sổ OpenNOW. Ngoài giữ cửa sổ GStreamer nổi để thử nghiệm/dự phòng. Thay đổi áp dụng cho tiến trình native streamer tiếp theo.",
+      "renderModeInternalOnlyHint": "Nền tảng này chỉ dùng Nội bộ (một cửa sổ). Bàn phím, chuột và tay cầm vẫn nằm trong Electron và được chuyển qua IPC. Chế độ nổi Ngoài chỉ dành cho Windows.",
+      "transportMode": "Phương thức truyền",
+      "transportModeWebrtc": "WebRTC (Mặc định)",
+      "transportModeNvst": "NVST (Thử nghiệm)",
+      "transportModeHint": "WebRTC là đường được hỗ trợ. NVST (thử nghiệm) dùng RTSPS + video UDP cổ điển (giàn khung giả thuyết Moonlight) trong khi bàn phím/chuột/tay cầm vẫn trên kênh dữ liệu WebRTC SCTP. Các phiên trực tiếp đầu tiên có thể cần kiểm chứng SRTP/pcap.",
+      "transportModeWindowsOnlyHint": "Phương thức truyền NVST hiện chỉ dành cho Windows. Nền tảng này luôn dùng WebRTC."
     },
     "thanks": {
       "title": "Cảm ơn đã giúp OpenNOW phát triển",
@@ -836,6 +1056,40 @@
       "jitter": "Jitter",
       "loss": "Mất gói",
       "resolutionChanges": "Thay đổi độ phân giải"
+    },
+    "clearSearch": "Xóa tìm kiếm cài đặt",
+    "searchResults": "Kết quả tìm kiếm",
+    "recording": {
+      "title": "Ghi hình bằng trình duyệt",
+      "description": "Điều khiển ghi hình cục bộ bằng trình duyệt. Thay đổi áp dụng cho lần ghi tiếp theo và không ảnh hưởng native streamer."
+    },
+    "diagnostics": {
+      "title": "Chẩn đoán",
+      "description": "Tùy chọn lớp phủ Thống kê khung hình và kiểm tra phần cứng codec trình duyệt.",
+      "frameStats": "Lớp phủ Thống kê khung hình",
+      "frameStatsHint": "Chọn khi nào HUD hiệu suất trong luồng phát xuất hiện và thông tin thời gian phiên nó gồm.",
+      "codecHardware": "Codec & Phần cứng",
+      "codecHardwareHint": "Điều khiển tùy chọn tăng tốc trình duyệt và kiểm tra hỗ trợ codec WebRTC cục bộ."
+    },
+    "upscaleMode": {
+      "title": "Chế độ nâng cấp độ phân giải",
+      "hint": "Bộ lọc nâng cấp độ phân giải phía máy khách áp dụng trước khi hiển thị. Chỉ với luồng phát WebRTC.",
+      "native": "Gốc",
+      "fsr": "FSR",
+      "anime4k": "Anime4K",
+      "recommended": "Khuyến nghị",
+      "nativeHint": "Không nâng cấp thêm. Luồng phát được kết xuất ở độ phân giải gốc.",
+      "fsrHint": "AMD FidelityFX Super Resolution 1.0 — bộ nâng cấp không gian làm sắc nét cạnh và giảm răng cưa.",
+      "anime4kHint": "Anime4K — nâng cấp theo độ sáng tối ưu cho nội dung hoạt hình."
+    },
+    "console": {
+      "title": "Trải nghiệm Bảng điều khiển",
+      "appShell": "Shell ứng dụng",
+      "appShellDescription": "Điều hướng ưu tiên tay cầm để duyệt OpenNOW từ TV hoặc khắp phòng.",
+      "controllerMode": "Chế độ Điều khiển",
+      "controllerModeHint": "Dùng shell kiểu bảng điều khiển màn hình lớn với gợi ý nút tay cầm và bố trí thư viện ngang.",
+      "profilePicker": "Hỏi ai đang chơi",
+      "profilePickerHint": "Hiện bộ chọn hồ sơ khi Chế độ Điều khiển bắt đầu. Khởi chạy trực tiếp không bao giờ bị gián đoạn."
     }
   },
   "navbar": {
@@ -876,7 +1130,8 @@
       "storageRegionCode": "Mã Khu vực Bộ nhớ",
       "serverRegionVpc": "Khu vực Máy chủ (VPC)",
       "notAvailable": "Không có"
-    }
+    },
+    "sendFeedback": "Phản hồi"
   },
   "games": {
     "markOwned": {
@@ -931,5 +1186,160 @@
     "viewOnGitHub": "Xem đầy đủ bản phát hành trên GitHub",
     "unavailable": "Không thể tải ghi chú phát hành ngay bây giờ.",
     "settingsLink": "Có gì mới"
+  },
+  "common": {
+    "loading": "Đang tải..."
+  },
+  "console": {
+    "controllerPrompt": {
+      "kicker": "Đã phát hiện tay cầm",
+      "title": "Chuyển sang Chế độ Điều khiển?",
+      "description": "Dùng bố cục kiểu bảng điều khiển được thiết kế cho tay cầm. Bạn có thể chuyển lại bất cứ lúc nào trong Cài đặt.",
+      "accept": "Chuyển chế độ",
+      "decline": "Không, đừng hỏi lại"
+    },
+    "splash": {
+      "title": "OpenNOW",
+      "subtitle": "Chế độ bảng điều khiển"
+    },
+    "profiles": {
+      "whosPlaying": "Ai đang chơi?",
+      "signedIn": "Đã đăng nhập",
+      "manage": "Quản lý hồ sơ",
+      "lockedProfile": "{{name}} (cần mã PIN)",
+      "switchFailed": "Không thể chuyển sang hồ sơ đó."
+    },
+    "pin": {
+      "title": "Nhập mã PIN của {{name}}",
+      "subtitle": "Hồ sơ này bị khóa bằng mã PIN 4 chữ số.",
+      "enteredDigits": "Đã nhập {{count}}/4 chữ số",
+      "delete": "Xóa",
+      "incorrect": "Sai mã PIN. Còn {{count}} lần thử.",
+      "incorrect_plural": "Sai mã PIN. Còn {{count}} lần thử.",
+      "lockedOut": "Quá nhiều lần thử. Thử lại sau {{seconds}}s.",
+      "recoveryHint": "Giữ B để xóa hồ sơ này",
+      "recoveryReady": "Thả ra để chọn",
+      "forgotPin": "Quên mã PIN?",
+      "recoveryPrompt": "Xóa hồ sơ này và đăng xuất?",
+      "removeProfile": "Xóa hồ sơ này"
+    },
+    "manage": {
+      "title": "Quản lý hồ sơ",
+      "subtitle": "Đặt mã PIN để giữ hồ sơ riêng tư trên TV dùng chung.",
+      "setPin": "Đặt mã PIN",
+      "changePin": "Đổi mã PIN",
+      "removePin": "Xóa mã PIN",
+      "pinOn": "Đã bật PIN",
+      "currentPin": "Mã PIN hiện tại",
+      "newPin": "Mã PIN mới",
+      "wrongPin": "Mã PIN đó không đúng.",
+      "pinFormat": "Mã PIN phải gồm đúng 4 chữ số.",
+      "lockedOut": "Quá nhiều lần thử. Thử lại sau ít phút.",
+      "noPinSet": "Hồ sơ này chưa có mã PIN.",
+      "pinFailed": "Không thể cập nhật mã PIN.",
+      "securityNote": "Mã PIN hồ sơ giúp tách biệt tài khoản trên TV dùng chung. Nó không mã hóa tài khoản của bạn, và người có quyền truy cập file trên thiết bị này vẫn đọc được thông tin đăng nhập đã lưu."
+    }
+  },
+  "gameDetails": {
+    "eyebrow": "Chi tiết trò chơi",
+    "details": "Về trò chơi này",
+    "premiumRequired": "Cần tư cách thành viên Premium",
+    "freeTierUnavailable": "Không thể chơi ở gói Free. Yêu cầu {{tier}} trở lên trên GeForce NOW.",
+    "notOwned": "Chưa sở hữu",
+    "playOn": "Chơi trên {{store}}",
+    "storeOption": "{{store}}, {{ownership}}"
+  },
+  "telemetryConsent": {
+    "kicker": "Quyền riêng tư",
+    "title": "Giúp cải thiện OpenNOW?",
+    "body": "OpenNOW có thể gửi chẩn đoán ẩn danh để chúng tôi tìm sự cố và hiểu có bao nhiêu bản cài đặt đang hoạt động.",
+    "sendsErrors": "Gửi chi tiết sự cố, phiên bản ứng dụng và thông tin hệ điều hành",
+    "sendsAppOpens": "Gửi tín hiệu ẩn danh khi ứng dụng mở (để đếm số lần cài đặt)",
+    "sendsAnonymousId": "Dùng ID cài đặt ngẫu nhiên — không liên kết với tên hoặc email của bạn",
+    "neverSendsAccount": "Không bao giờ gửi tài khoản NVIDIA, token hoặc thư viện của bạn",
+    "neverSendsGameplay": "Không bao giờ ghi lại nội dung chơi game, luồng phát hoặc phiên",
+    "changeLater": "Bạn có thể thay đổi bất cứ lúc nào trong Cài đặt → Giới thiệu.",
+    "accept": "Gửi chẩn đoán ẩn danh",
+    "decline": "Không phải bây giờ"
+  },
+  "feedback": {
+    "kicker": "Phản hồi",
+    "title": "Gửi phản hồi",
+    "category": "Danh mục",
+    "categories": {
+      "bug": "Báo cáo lỗi",
+      "idea": "Ý tưởng / yêu cầu tính năng",
+      "other": "Khác"
+    },
+    "message": "Tin nhắn",
+    "messagePlaceholder": "Hãy cho chúng tôi biết điều gì đã xảy ra hoặc bạn muốn thấy gì…",
+    "includeSystemInfo": "Gồm phiên bản ứng dụng và thông tin hệ thống",
+    "includeLogs": "Gồm nhật ký ứng dụng gần đây",
+    "includeLogsHint": "Đính kèm nhật ký console chính + renderer đã che (không có mật khẩu, token hoặc email). Hữu ích cho báo cáo lỗi.",
+    "send": "Gửi phản hồi",
+    "sending": "Đang gửi…",
+    "cancel": "Hủy",
+    "close": "Đóng",
+    "success": "Cảm ơn — phản hồi của bạn đã được gửi.",
+    "bug": {
+      "kicker": "Chẩn đoán",
+      "title": "Báo cáo lỗi",
+      "issueTitle": "Tiêu đề sự cố",
+      "issueTitlePlaceholder": "Luồng phát bị đứng sau khi kết nối lại",
+      "description": "Điều gì đã xảy ra?",
+      "descriptionPlaceholder": "Bạn đang làm gì, điều gì sai, bạn mong đợi điều gì, và bạn có tái hiện được không?",
+      "meaningfulCharacters": "{{count}} / {{minimum}} ký tự có nghĩa",
+      "includeSystemInfo": "Gồm thông tin thêm về OS, GPU và thiết bị",
+      "includeSessionReport": "Gồm báo cáo phiên đo được gần nhất",
+      "disclosure": "Trước khi tải lên bất cứ gì, bạn có thể xem lại báo cáo và tệp đính kèm. Nhật ký đã được che. Báo cáo phiên được chọn gồm tên trò chơi và chất lượng đo được, nhưng không bao giờ gồm nội dung chơi game, mật khẩu, token tài khoản hoặc danh sách thư viện.",
+      "review": "Xem lại & gửi",
+      "reviewHint": "Xem lại các trường báo cáo và tệp đính kèm đã chọn trước khi gửi đến API báo cáo lỗi PrintedWaste.",
+      "appVersionRequired": "Phiên bản và bản dựng ứng dụng (API báo cáo yêu cầu)",
+      "systemMetadata": "Siêu dữ liệu OS, GPU và thiết bị",
+      "noAttachments": "Chưa chọn tệp đính kèm chẩn đoán tùy chọn",
+      "consent": "Tôi hiểu những gì sẽ được tải lên và đồng ý gửi báo cáo này đến API PrintedWaste.",
+      "consentRequired": "Xác nhận bạn hiểu những gì sẽ được tải lên trước khi gửi.",
+      "back": "Quay lại",
+      "send": "Gửi cho nhà phát triển",
+      "success": "Cảm ơn — báo cáo lỗi của bạn đã được gửi đến nhà phát triển.",
+      "reference": "Tham chiếu: {{reference}}"
+    },
+    "errors": {
+      "empty": "Vui lòng nhập tin nhắn trước khi gửi.",
+      "notConfigured": "Không thể gửi phản hồi vì PostHog chưa được cấu hình trong bản dựng này.",
+      "sendFailed": "Không thể gửi phản hồi. Vui lòng thử lại."
+    }
+  },
+  "sessionReport": {
+    "kicker": "Chất lượng phiên",
+    "title": "Báo cáo phiên",
+    "scoreLabel": "Điểm phiên {{score}}/100",
+    "summary": "Đo trong {{duration}}",
+    "limitedData": "Dữ liệu hạn chế: chỉ có {{count}} mẫu.",
+    "ratings": {
+      "excellent": "Xuất sắc",
+      "good": "Tốt",
+      "fair": "Khá",
+      "poor": "Cần cải thiện"
+    },
+    "connection": "Kết nối",
+    "metrics": {
+      "latency": "Độ trễ",
+      "speed": "Tốc độ luồng phát",
+      "loss": "Mất gói tin",
+      "jitter": "Jitter",
+      "fps": "Tốc độ khung hình",
+      "decode": "Thời gian giải mã"
+    },
+    "peak": "đỉnh {{value}}",
+    "profile": "Hồ sơ luồng phát",
+    "requested": "Đã yêu cầu",
+    "delivered": "Đã phân phối",
+    "route": "Tuyến",
+    "changes": "Thay đổi đã phát hiện",
+    "recommendations": "Khuyến nghị",
+    "dontShowAgain": "Đừng hiện báo cáo phiên nữa",
+    "close": "Đóng",
+    "reportBug": "Gặp lỗi? Báo cáo nó"
   }
 }

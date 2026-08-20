@@ -418,7 +418,6 @@ export class VideoShaderPipeline {
       this.contextFailed = true;
       return false;
     }
-:opennow-stable/src/renderer/src/platforms/gfn/videoShaderPipeline.ts
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);

@@ -340,6 +340,12 @@ const api: OpenNowApi = {
   deleteDvrRecording: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_DELETE, id) as Promise<boolean>,
   getDvrRecordingPath: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_GET_PATH, id) as Promise<string | null>,
   cleanupDvrRecordings: (maxEntries: number) => ipcRenderer.invoke(IPC_CHANNELS.DVR_CLEANUP, maxEntries) as Promise<number>,
+  notifyGameModeStreamStarted: () => ipcRenderer.invoke(IPC_CHANNELS.GAME_MODE_STREAM_STARTED) as Promise<void>,
+  notifyGameModeStreamStopped: () => ipcRenderer.invoke(IPC_CHANNELS.GAME_MODE_STREAM_STOPPED) as Promise<void>,
+  notifyPerfOptimizerStreamStarted: () => ipcRenderer.invoke(IPC_CHANNELS.PERF_OPTIMIZER_STREAM_STARTED) as Promise<void>,
+  notifyPerfOptimizerStreamStopped: () => ipcRenderer.invoke(IPC_CHANNELS.PERF_OPTIMIZER_STREAM_STOPPED) as Promise<void>,
+  canReconnectSignaling: () => ipcRenderer.invoke(IPC_CHANNELS.CAN_RECONNECT_SIGNALING) as Promise<boolean>,
+  reconnectSignaling: () => ipcRenderer.invoke(IPC_CHANNELS.RECONNECT_SIGNALING) as Promise<boolean>,
   onGlobalHotkeyOpenApp: (listener: () => void) => {
     const wrapped = () => listener();
     ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_OPEN_APP, wrapped);

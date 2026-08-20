@@ -13,13 +13,14 @@ import type {
   StreamTransportMode,
 } from "./nativeStreamer";
 import { DEFAULT_KEYBOARD_LAYOUT, type GameLanguage, type KeyboardLayout } from "./keyboard";
-import { DEFAULT_VIDEO_SHADER_SETTINGS, type VideoShaderSettings } from "./videoShader";
+import { DEFAULT_VIDEO_SHADER_SETTINGS, type UpscaleMode, type VideoShaderSettings } from "./videoShader";
 import type { UpdateChannel } from "./updater";
 import { normalizeFallbackCodecPreference, normalizeStreamPreferences } from "./stream";
 
 export type AppAccentColor = "green" | "blue" | "violet" | "amber" | "rose";
 export type AppTheme = "light" | "dark" | "auto";
 export type MicrophoneMode = "disabled" | "push-to-talk" | "voice-activity";
+export type WasapiExclusiveMode = "disabled" | "enabled";
 export type StatsOverlayPosition = "bottom-left" | "bottom-right" | "top-left" | "top-right";
 export type AspectRatio = "16:9" | "16:10" | "21:9" | "32:9";
 export type ErrorReportingConsent = "unset" | "granted" | "denied";
@@ -100,6 +101,7 @@ export interface Settings {
   shortcutToggleMicrophone: string;
   shortcutScreenshot: string;
   shortcutToggleRecording: string;
+  shortcutToggleHud: string;
   microphoneMode: MicrophoneMode;
   microphoneDeviceId: string;
   hideStreamButtons: boolean;
@@ -110,6 +112,10 @@ export interface Settings {
   statsOverlayPosition: StatsOverlayPosition;
   /** Skip the free-tier queue server selection modal and launch with default routing */
   hideServerSelector: boolean;
+  /** Relative weight (0–1) of ping latency when auto-selecting a free-tier server */
+  serverSelectorPingWeight: number;
+  /** Relative weight (0–1) of queue position when auto-selecting a free-tier server */
+  serverSelectorQueueWeight: number;
   /** Desktop UI accent preset */
   appAccentColor: AppAccentColor;
   /** UI Theme */
@@ -164,6 +170,14 @@ export interface Settings {
   lastSeenReleaseHighlightsVersion: string;
   /** Client-side GPU post-processing shaders applied to the stream (web client mode) */
   videoShader: VideoShaderSettings;
+  /** Upscaling mode applied client-side (FSR 1.0, Anime4K, or none) */
+  upscaleMode: UpscaleMode;
+  /** WASAPI Exclusive mode for Windows audio (native streamer only) */
+  wasapiExclusive: WasapiExclusiveMode;
+  /** Enable Windows Game Mode while streaming */
+  enableGameMode: boolean;
+  /** Apply Windows performance optimizations (process priority, Game DVR off, power plan) while streaming */
+  enablePerformanceOptimizer: boolean;
   /**
    * First-run consent for anonymous error reporting.
    * `"unset"` shows the one-time prompt; only `"granted"` enables exception capture.
@@ -182,6 +196,7 @@ export const SHORTCUT_SETTING_KEYS = [
   "shortcutToggleMicrophone",
   "shortcutScreenshot",
   "shortcutToggleRecording",
+  "shortcutToggleHud",
 ] as const satisfies readonly (keyof Settings)[];
 
 export type ShortcutSettingKey = typeof SHORTCUT_SETTING_KEYS[number];
@@ -196,6 +211,7 @@ export const DEFAULT_SHORTCUT_SETTINGS: Readonly<ShortcutSettings> = Object.free
   shortcutToggleMicrophone: "Ctrl+Shift+M",
   shortcutScreenshot: "F11",
   shortcutToggleRecording: "F12",
+  shortcutToggleHud: "F3",
 });
 
 export interface PlatformShortcutDefaults {
@@ -253,6 +269,20 @@ export function normalizeRecordingBitrateMbps(raw: unknown): number | null {
   return Math.max(1, Math.min(MAX_RECORDING_BITRATE_MBPS, Math.round(value)));
 }
 
+export const SERVER_SELECTOR_WEIGHT_MIN = 0;
+export const SERVER_SELECTOR_WEIGHT_MAX = 1;
+
+export function normalizeServerSelectorWeight(raw: unknown, fallback: number): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    return fallback;
+  }
+  return Math.min(
+    SERVER_SELECTOR_WEIGHT_MAX,
+    Math.max(SERVER_SELECTOR_WEIGHT_MIN, value),
+  );
+}
+
 export function createPlatformShortcutDefaults(platform: string): PlatformShortcutDefaults {
   const isMacOs = resolveRuntimePlatform(platform) === "darwin";
   const sidebarToggle = isMacOs ? "Meta+G" : "Ctrl+G";
@@ -307,6 +337,8 @@ export function createDefaultSettings(platform: string): Settings {
     showStatsOnLaunch: false,
     statsOverlayPosition: "bottom-left",
     hideServerSelector: false,
+    serverSelectorPingWeight: 0.75,
+    serverSelectorQueueWeight: 0.25,
     appAccentColor: "green",
     appTheme: "auto",
     translucentUI: false,
@@ -336,6 +368,10 @@ export function createDefaultSettings(platform: string): Settings {
     allowEscapeToExitFullscreen: false,
     lastSeenReleaseHighlightsVersion: "",
     videoShader: { ...DEFAULT_VIDEO_SHADER_SETTINGS },
+    upscaleMode: "native",
+    wasapiExclusive: "disabled",
+    enableGameMode: false,
+    enablePerformanceOptimizer: true,
     errorReportingConsent: "unset",
     telemetryInstallId: "",
   };

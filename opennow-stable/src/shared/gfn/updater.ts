@@ -23,7 +23,7 @@ export interface ReleaseHighlightsPayload {
   /** Release notes in markdown format */
   bodyMarkdown: string;
   /** Where the body came from */
-  source: "github" | "updater-cache" | "fallback";
+  source: "github" | "updater-cache" | "built-in" | "fallback";
 }
 
 export interface AppUpdaterProgress {

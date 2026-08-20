@@ -68,6 +68,8 @@ import type { NativeStreamerStatus } from "./nativeStreamer";
 import type { SubscriptionInfo } from "./subscription";
 import type { ThankYouDataResult } from "./thankYou";
 import type { AppUpdaterState, ReleaseHighlightsPayload } from "./updater";
+import type { DvrRecordingEntry } from "./media";
+import type { SessionHealthEntry } from "./sessionHealth";
 import type {
   MediaListingResult,
   RecordingAbortRequest,
@@ -270,4 +272,57 @@ export interface OpenNowApi {
 
   /** Subscribe to automatic release-highlights show events from main process */
   onReleaseHighlightsShow(listener: (payload: ReleaseHighlightsPayload) => void): () => void;
+
+  /** Store a session health entry for the stream health dashboard */
+  storeSessionHealth(input: SessionHealthEntry): Promise<void>;
+
+  /** List all stored session health entries */
+  listSessionHealth(): Promise<SessionHealthEntry[]>;
+
+  /** Upload bundled logs and return the bug report reference URL */
+  reportIssue(): Promise<{ url: string }>;
+
+  /** Listen for timer coalescer tick events from the main process */
+  onTimerCoalesceTick(listener: (id: string) => void): () => void;
+
+  /** Register a timer slot in the main-process coalescer */
+  registerCoalescerSlot(config: { id: string; periodMs: number; critical?: boolean }): Promise<void>;
+
+  /** Unregister a timer slot from the main-process coalescer */
+  unregisterCoalescerSlot(id: string): Promise<void>;
+
+  /** Notify the coalescer whether the user is currently streaming (pauses non-critical slots) */
+  setCoalescerStreaming(streaming: boolean): Promise<void>;
+
+  /** List DVR recordings */
+  listDvrRecordings(): Promise<DvrRecordingEntry[]>;
+  /** Add a DVR recording */
+  addDvrRecording(entry: DvrRecordingEntry): Promise<void>;
+  /** Delete a DVR recording */
+  deleteDvrRecording(id: string): Promise<boolean>;
+  /** Get DVR recording path */
+  getDvrRecordingPath(id: string): Promise<string | null>;
+  /** Clean up old DVR entries */
+  cleanupDvrRecordings(maxEntries: number): Promise<number>;
+
+  /** Enable Windows Game Mode while streaming (no-op if setting disabled) */
+  notifyGameModeStreamStarted(): Promise<void>;
+  /** Restore previous Windows Game Mode state after streaming ends */
+  notifyGameModeStreamStopped(): Promise<void>;
+
+  /** Apply Windows performance optimizations while streaming (no-op if setting disabled) */
+  notifyPerfOptimizerStreamStarted(): Promise<void>;
+  /** Restore previous Windows system state after streaming ends */
+  notifyPerfOptimizerStreamStopped(): Promise<void>;
+
+  /** Whether the main process still holds a reconnect payload for signaling-only reconnect */
+  canReconnectSignaling(): Promise<boolean>;
+  /** Reconnect signaling in place for the retained session (joinable/cancellable) */
+  reconnectSignaling(): Promise<boolean>;
+
+  // Global hotkey listeners (main → renderer)
+  onGlobalHotkeyOpenApp(listener: () => void): () => void;
+  onGlobalHotkeyReconnect(listener: () => void): () => void;
+  onGlobalHotkeyToggleMic(listener: () => void): () => void;
+  onGlobalHotkeyScreenshot(listener: () => void): () => void;
 }

@@ -197,6 +197,7 @@ test("shader context loss immediately reveals video and restores with a fresh re
       brightness: 100,
       vibrance: 0,
       filmGrain: 0,
+      upscaleMode: "native",
     });
 
     assert.equal(canvas.style.display, "none");

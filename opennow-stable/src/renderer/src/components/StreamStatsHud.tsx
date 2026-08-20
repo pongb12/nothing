@@ -50,9 +50,8 @@ export interface StreamStatsHudProps {
   serverRegion?: string;
   sessionTimeRemainingText: string | null;
   hintsVisible?: boolean;
-
   shaderActive?: boolean;
-
+  opacity?: number;
 }
 
 export function StreamStatsHud({
@@ -63,12 +62,8 @@ export function StreamStatsHud({
   serverRegion,
   sessionTimeRemainingText,
   hintsVisible = false,
-<<<<<<< HEAD
-  position = "top-left",
-  opacity = 1,
-=======
   shaderActive = false,
->>>>>>> upstream/main
+  opacity = 1,
 }: StreamStatsHudProps): JSX.Element {
   const { t } = useTranslation();
   const reducedMotion = useReducedMotion();
@@ -350,34 +345,21 @@ export function StreamStatsHud({
     </div>
   );
 
-  const positionClass = `sv-stats--${position}`;
-
   return (
     <m.aside
       className={[
         "sv-stats",
-<<<<<<< HEAD
-        positionClass,
-        expanded ? "sv-stats--expanded" : "",
-=======
         `sv-stats--${mode}`,
         `sv-stats--pos-${position}`,
->>>>>>> upstream/main
         hasIssues ? "sv-stats--warn" : "",
         hintsVisible ? "sv-stats--hints" : "",
       ]
         .filter(Boolean)
         .join(" ")}
-<<<<<<< HEAD
       style={{ opacity }}
-      initial={{ opacity: 0, x: -14, y: 10 }}
-      animate={{ opacity: 1, x: 0, y: 0 }}
-      exit={{ opacity: 0, x: -10, y: 6 }}
-=======
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 6 }}
->>>>>>> upstream/main
       transition={surfaceRevealTransition}
       aria-label={t("stream.stats.overlayLabel")}
     >

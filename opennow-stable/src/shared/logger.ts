@@ -45,7 +45,6 @@ const BROKEN_WRITE_ERROR_CODES = new Set([
   "ERR_STREAM_WRITE_AFTER_END",
 ]);
 
->>>>>>> upstream/main
 /** Maximum number of log entries to keep in memory */
 const MAX_LOG_ENTRIES = 5000;
 

@@ -24,6 +24,7 @@ import {
   normalizeRecordingBitrateMbps,
   normalizeRecordingFps,
   normalizeRecordingResolution,
+  normalizeServerSelectorWeight,
 } from "@shared/gfn";
 import type { StatsOverlayPosition } from "@shared/gfn";
 
@@ -273,6 +274,10 @@ export class SettingsManager {
       settings.showSessionReport = true;
       migrated = true;
     }
+    if (typeof settings.enablePerformanceOptimizer !== "boolean") {
+      settings.enablePerformanceOptimizer = true;
+      migrated = true;
+    }
     if (typeof settings.nativeExternalRenderer !== "boolean") {
       settings.nativeExternalRenderer = false;
       migrated = true;
@@ -283,6 +288,23 @@ export class SettingsManager {
     );
     if (settings.nativeExternalRenderer !== nativeExternalRenderer) {
       settings.nativeExternalRenderer = nativeExternalRenderer;
+      migrated = true;
+    }
+
+    const pingWeight = normalizeServerSelectorWeight(
+      settings.serverSelectorPingWeight,
+      0.75,
+    );
+    if (settings.serverSelectorPingWeight !== pingWeight) {
+      settings.serverSelectorPingWeight = pingWeight;
+      migrated = true;
+    }
+    const queueWeight = normalizeServerSelectorWeight(
+      settings.serverSelectorQueueWeight,
+      0.25,
+    );
+    if (settings.serverSelectorQueueWeight !== queueWeight) {
+      settings.serverSelectorQueueWeight = queueWeight;
       migrated = true;
     }
     const transportMode = normalizeTransportModeForPlatform(
