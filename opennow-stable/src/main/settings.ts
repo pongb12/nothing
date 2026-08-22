@@ -1,26 +1,50 @@
 import { app } from "electron";
 import { join } from "node:path";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
-import type { AppAccentColor, AppTheme, NativeVideoBackendPreference, Settings } from "@shared/gfn";
+import type {
+  NativeVideoBackendPreference,
+  AppAccentColor,
+  AppTheme,
+  ErrorReportingConsent,
+  Settings,
+} from "@shared/gfn";
 import {
-  DEFAULT_KEYBOARD_LAYOUT,
-  DEFAULT_VIDEO_SHADER_SETTINGS,
-  getDefaultStreamPreferences,
+  createDefaultSettings,
+  createPlatformShortcutDefaults,
+  SHORTCUT_SETTING_KEYS,
+  normalizeNativeExternalRendererForPlatform,
+  normalizeFallbackCodecPreference,
   normalizeStreamClientModeForPlatform,
   normalizeStreamPreferences,
+  normalizeTransportModeForPlatform,
   normalizeVideoShaderSettings,
+  normalizeFrameInterpolationSettings,
+  normalizeUpdateChannel,
+  normalizeRecordingBitrateMbps,
+  normalizeRecordingFps,
+  normalizeRecordingResolution,
 } from "@shared/gfn";
+import type { StatsOverlayPosition } from "@shared/gfn";
 
 export type { Settings } from "@shared/gfn";
 
-const defaultStopShortcut = "Ctrl+Shift+Q";
-const defaultAntiAfkShortcut = "Ctrl+Shift+K";
-const defaultMicShortcut = "Ctrl+Shift+M";
+const DEFAULT_SHORTCUTS = createPlatformShortcutDefaults(process.platform).bindings;
+const defaultStopShortcut = DEFAULT_SHORTCUTS.shortcutStopStream;
+const defaultAntiAfkShortcut = DEFAULT_SHORTCUTS.shortcutToggleAntiAfk;
+const defaultMicShortcut = DEFAULT_SHORTCUTS.shortcutToggleMicrophone;
 const LEGACY_STOP_SHORTCUTS = new Set(["META+SHIFT+Q", "CMD+SHIFT+Q"]);
 const LEGACY_ANTI_AFK_SHORTCUTS = new Set(["META+SHIFT+F10", "CMD+SHIFT+F10", "CTRL+SHIFT+F10"]);
-const DEFAULT_STREAM_PREFERENCES = getDefaultStreamPreferences();
 
-const NATIVE_VIDEO_BACKEND_PREFERENCES = new Set<NativeVideoBackendPreference>(["auto", "d3d11", "d3d12"]);
+const NATIVE_VIDEO_BACKEND_PREFERENCES = new Set<NativeVideoBackendPreference>([
+  "auto",
+  "d3d11",
+  "d3d12",
+  "nvdec",
+  "vaapi",
+  "v4l2",
+  "vulkan",
+  "software",
+]);
 const APP_ACCENT_COLORS = new Set<AppAccentColor>(["green", "blue", "violet", "amber", "rose"]);
 const APP_THEMES = new Set<AppTheme>(["light", "dark", "auto"]);
 
@@ -38,104 +62,17 @@ function normalizeAppTheme(raw: unknown): AppTheme {
   return APP_THEMES.has(raw as AppTheme) ? (raw as AppTheme) : "auto";
 }
 
-function normalizeRecordingBitrateMbps(raw: unknown): number | null {
-  if (raw === null || raw === undefined) {
-    return null;
-  }
-  const value = Number(raw);
-  if (!Number.isFinite(value)) {
-    return null;
-  }
-  return Math.max(1, Math.min(200, Math.round(value)));
+const ERROR_REPORTING_CONSENTS = new Set<ErrorReportingConsent>(["unset", "granted", "denied"]);
+
+function normalizeErrorReportingConsent(raw: unknown): ErrorReportingConsent {
+  return ERROR_REPORTING_CONSENTS.has(raw as ErrorReportingConsent)
+    ? (raw as ErrorReportingConsent)
+    : "unset";
 }
 
-const DEFAULT_SETTINGS: Settings = {
-  resolution: "1920x1080",
-  aspectRatio: "16:9",
-  posterSizeScale: 1,
-  fps: 60,
-  maxBitrateMbps: 75,
-  recordingBitrateMbps: null,
-  streamClientMode: "web",
-  nativeStreamerBackend: "gstreamer",
-  nativeVideoBackend: "auto",
-  nativeStreamerExecutablePath: "",
-  nativeCloudGsyncMode: "auto",
-  nativeD3dFullscreenMode: "auto",
-  nativeExternalRenderer: true,
-  showNativeStreamerStats: false,
-  codec: DEFAULT_STREAM_PREFERENCES.codec,
-  decoderPreference: "auto",
-  encoderPreference: "auto",
-  colorQuality: DEFAULT_STREAM_PREFERENCES.colorQuality,
-  region: "",
-  sessionProxyEnabled: false,
-  sessionProxyUrl: "",
-  clipboardPaste: false,
-  enableGyroscopeControls: false,
-  steamControllerCompatibilityMode: false,
-  nativeCursorOverlay: true,
-  mouseSensitivity: 1,
-  mouseAcceleration: 1,
-  shortcutToggleStats: "F3",
-  shortcutTogglePointerLock: "F8",
-  shortcutToggleFullscreen: "F10",
-  shortcutStopStream: defaultStopShortcut,
-  shortcutToggleAntiAfk: defaultAntiAfkShortcut,
-  shortcutToggleMicrophone: defaultMicShortcut,
-  shortcutScreenshot: "F11",
-  shortcutToggleRecording: "F12",
-  shortcutToggleHud: "F3",
-  microphoneMode: "disabled",
-  microphoneDeviceId: "",
-  hideStreamButtons: false,
-  showAntiAfkIndicator: true,
-  showStatsOnLaunch: false,
-  hideServerSelector: false,
-  appAccentColor: "green",
-  appTheme: "auto",
-  translucentUI: false,
-  controllerMode: false,
-  launchInConsoleMode: false,
-  autoFullScreen: false,
-  favoriteGameIds: [],
-  sessionCounterEnabled: false,
-  showSessionTimeRemainingInStatsOverlay: false,
-  sessionClockShowEveryMinutes: 60,
-  sessionClockShowDurationSeconds: 30,
-  windowWidth: 1400,
-  windowHeight: 900,
-  keyboardLayout: DEFAULT_KEYBOARD_LAYOUT,
-  gameLanguage: "en_US",
-  enablePersistingInGameSettings: false,
-  enableL4S: false,
-  enableCloudGsync: false,
-  nativeTransitionDiagnostics: undefined,
-  discordRichPresence: false,
-  autoCheckForUpdates: true,
-  allowEscapeToExitFullscreen: false,
-  lastSeenReleaseHighlightsVersion: "",
-  videoShader: { ...DEFAULT_VIDEO_SHADER_SETTINGS },
-  upscaleMode: "native",
-  wasapiExclusive: "disabled",
-  controllerMappingProfile: "",
-  dvrBufferSeconds: 0,
-  enableGameMode: false,
-  disableFullscreenOptimizations: false,
-  fullscreenMonitorId: "",
-};
-
-const SHORTCUT_SETTING_KEYS = [
-  "shortcutToggleStats",
-  "shortcutTogglePointerLock",
-  "shortcutToggleFullscreen",
-  "shortcutStopStream",
-  "shortcutToggleAntiAfk",
-  "shortcutToggleMicrophone",
-  "shortcutScreenshot",
-  "shortcutToggleRecording",
-  "shortcutToggleHud",
-] as const satisfies readonly (keyof Settings)[];
+function normalizeTelemetryInstallId(raw: unknown): string {
+  return typeof raw === "string" ? raw.trim() : "";
+}
 
 type ShortcutSettingKey = typeof SHORTCUT_SETTING_KEYS[number];
 
@@ -150,7 +87,6 @@ const SIDEBAR_RESERVED_SHORTCUT_FALLBACKS: Record<ShortcutSettingKey, readonly s
   shortcutToggleMicrophone: [defaultMicShortcut, "Ctrl+Alt+M", "Ctrl+Alt+Shift+M"],
   shortcutScreenshot: ["F11", "Ctrl+Shift+S", "Ctrl+Alt+S", "Ctrl+Shift+F11", "Ctrl+Alt+Shift+S"],
   shortcutToggleRecording: ["F12", "Ctrl+Shift+R", "Ctrl+Alt+R", "Ctrl+Shift+F12", "Ctrl+Alt+Shift+R"],
-  shortcutToggleHud: ["F3", "Ctrl+Shift+F3", "Ctrl+Alt+F3"],
 };
 
 function normalizeShortcutForComparison(value: string): string {
@@ -196,7 +132,7 @@ export class SettingsManager {
   private load(): Settings {
     try {
       if (!existsSync(this.settingsPath)) {
-        const defaults = { ...DEFAULT_SETTINGS };
+        const defaults = createDefaultSettings(process.platform);
         this.enforceCompatibility(defaults);
         return defaults;
       }
@@ -213,7 +149,7 @@ export class SettingsManager {
 
       // Merge with defaults to ensure all fields exist
       const merged: Settings = {
-        ...DEFAULT_SETTINGS,
+        ...createDefaultSettings(process.platform),
         ...parsedSettings,
       };
 
@@ -245,9 +181,36 @@ export class SettingsManager {
       }
 
       merged.mouseAcceleration = Math.max(1, Math.min(150, Math.round(merged.mouseAcceleration)));
+      const statsOverlayPositionBefore = merged.statsOverlayPosition;
+      merged.statsOverlayPosition = normalizeStatsOverlayPosition(merged.statsOverlayPosition);
+      if (merged.statsOverlayPosition !== statsOverlayPositionBefore) {
+        migrated = true;
+      }
       const recordingBitrateBefore = merged.recordingBitrateMbps;
       merged.recordingBitrateMbps = normalizeRecordingBitrateMbps(merged.recordingBitrateMbps);
       if (merged.recordingBitrateMbps !== recordingBitrateBefore) {
+        migrated = true;
+      }
+      const recordingResolutionBefore = merged.recordingResolution;
+      merged.recordingResolution = normalizeRecordingResolution(merged.recordingResolution);
+      if (merged.recordingResolution !== recordingResolutionBefore) {
+        migrated = true;
+      }
+      const recordingFpsBefore = merged.recordingFps;
+      merged.recordingFps = normalizeRecordingFps(merged.recordingFps);
+      if (merged.recordingFps !== recordingFpsBefore) {
+        migrated = true;
+      }
+      merged.autoReconnectEnabled = merged.autoReconnectEnabled !== false;
+      const reconnectAttemptsRaw = (parsed as { autoReconnectMaxAttempts?: unknown }).autoReconnectMaxAttempts;
+      if (typeof reconnectAttemptsRaw === "boolean" || typeof reconnectAttemptsRaw === "string") {
+        migrated = true;
+      }
+      const reconnectAttemptsNormalized = Number.isFinite(Number(reconnectAttemptsRaw))
+        ? Math.max(0, Math.min(5, Math.round(Number(reconnectAttemptsRaw))))
+        : merged.autoReconnectMaxAttempts;
+      if (merged.autoReconnectMaxAttempts !== reconnectAttemptsNormalized) {
+        merged.autoReconnectMaxAttempts = reconnectAttemptsNormalized;
         migrated = true;
       }
       if (migrated) {
@@ -257,7 +220,7 @@ export class SettingsManager {
       return merged;
     } catch (error) {
       console.error("Failed to load settings, using defaults:", error);
-      const defaults = { ...DEFAULT_SETTINGS };
+      const defaults = createDefaultSettings(process.platform);
       this.enforceCompatibility(defaults);
       return defaults;
     }
@@ -272,6 +235,12 @@ export class SettingsManager {
       );
       settings.codec = normalized.codec;
       settings.colorQuality = normalized.colorQuality;
+      migrated = true;
+    }
+
+    const fallbackCodec = normalizeFallbackCodecPreference(settings.fallbackCodec);
+    if (settings.fallbackCodec !== fallbackCodec) {
+      settings.fallbackCodec = fallbackCodec;
       migrated = true;
     }
 
@@ -295,12 +264,42 @@ export class SettingsManager {
       settings.appTheme = appTheme;
       migrated = true;
     }
+    const updateChannel = normalizeUpdateChannel(settings.updateChannel);
+    if (settings.updateChannel !== updateChannel) {
+      settings.updateChannel = updateChannel;
+      migrated = true;
+    }
     if (typeof settings.translucentUI !== "boolean") {
       settings.translucentUI = false;
       migrated = true;
     }
-    if (!settings.nativeExternalRenderer) {
-      settings.nativeExternalRenderer = true;
+    if (typeof settings.controllerModePromptDismissed !== "boolean") {
+      settings.controllerModePromptDismissed = false;
+      migrated = true;
+    }
+    if (typeof settings.showSessionReport !== "boolean") {
+      settings.showSessionReport = true;
+      migrated = true;
+    }
+    if (typeof settings.nativeExternalRenderer !== "boolean") {
+      settings.nativeExternalRenderer = false;
+      migrated = true;
+    }
+    const nativeExternalRenderer = normalizeNativeExternalRendererForPlatform(
+      settings.nativeExternalRenderer,
+      process.platform,
+    );
+    if (settings.nativeExternalRenderer !== nativeExternalRenderer) {
+      settings.nativeExternalRenderer = nativeExternalRenderer;
+      migrated = true;
+    }
+    const transportMode = normalizeTransportModeForPlatform(
+      settings.transportMode === "nvst" ? "nvst" : "webrtc",
+      process.platform,
+      settings.streamClientMode,
+    );
+    if (settings.transportMode !== transportMode) {
+      settings.transportMode = transportMode;
       migrated = true;
     }
     const nativeVideoBackend = normalizeNativeVideoBackendPreference(settings.nativeVideoBackend);
@@ -314,9 +313,23 @@ export class SettingsManager {
       settings.recordingBitrateMbps = recordingBitrate;
       migrated = true;
     }
+    const recordingResolution = normalizeRecordingResolution(settings.recordingResolution);
+    if (settings.recordingResolution !== recordingResolution) {
+      settings.recordingResolution = recordingResolution;
+      migrated = true;
+    }
+    const recordingFps = normalizeRecordingFps(settings.recordingFps);
+    if (settings.recordingFps !== recordingFps) {
+      settings.recordingFps = recordingFps;
+      migrated = true;
+    }
 
     if (typeof settings.steamControllerCompatibilityMode !== "boolean") {
       settings.steamControllerCompatibilityMode = false;
+      migrated = true;
+    }
+    if (typeof settings.identifyAsSteamDeck !== "boolean") {
+      settings.identifyAsSteamDeck = false;
       migrated = true;
     }
 
@@ -326,8 +339,21 @@ export class SettingsManager {
       migrated = true;
     }
 
-    if ((settings.upscaleMode as string) === "none") {
-      settings.upscaleMode = "native";
+    const frameInterpolation = normalizeFrameInterpolationSettings(settings.frameInterpolation);
+    if (JSON.stringify(settings.frameInterpolation) !== JSON.stringify(frameInterpolation)) {
+      settings.frameInterpolation = frameInterpolation;
+      migrated = true;
+    }
+
+    const consentBefore = settings.errorReportingConsent;
+    settings.errorReportingConsent = normalizeErrorReportingConsent(settings.errorReportingConsent);
+    if (settings.errorReportingConsent !== consentBefore) {
+      migrated = true;
+    }
+
+    const installIdBefore = settings.telemetryInstallId;
+    settings.telemetryInstallId = normalizeTelemetryInstallId(settings.telemetryInstallId);
+    if (settings.telemetryInstallId !== installIdBefore) {
       migrated = true;
     }
 
@@ -358,7 +384,7 @@ export class SettingsManager {
 
       const fallback = SIDEBAR_RESERVED_SHORTCUT_FALLBACKS[key].find((candidate) =>
         isShortcutAvailable(settings, key, candidate),
-      ) ?? DEFAULT_SETTINGS[key];
+      ) ?? DEFAULT_SHORTCUTS[key];
       settings[key] = fallback;
       migrated = true;
     }
@@ -421,7 +447,7 @@ export class SettingsManager {
    * Reset all settings to defaults
    */
   reset(): Settings {
-    this.settings = { ...DEFAULT_SETTINGS };
+    this.settings = createDefaultSettings(process.platform);
     this.enforceCompatibility(this.settings);
     this.save();
     return { ...this.settings };
@@ -431,9 +457,20 @@ export class SettingsManager {
    * Get the default settings
    */
   getDefaults(): Settings {
-    const defaults = { ...DEFAULT_SETTINGS };
+    const defaults = createDefaultSettings(process.platform);
     this.enforceCompatibility(defaults);
     return defaults;
+  }
+}
+
+function normalizeStatsOverlayPosition(value: unknown): StatsOverlayPosition {
+  switch (value) {
+    case "bottom-right":
+    case "top-left":
+    case "top-right":
+      return value;
+    default:
+      return "bottom-left";
   }
 }
 
@@ -446,5 +483,3 @@ export function getSettingsManager(): SettingsManager {
   }
   return settingsManager;
 }
-
-export { DEFAULT_SETTINGS };

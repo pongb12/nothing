@@ -1,30 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
+import { m } from "motion/react";
 import type { GameInfo, PrintedWasteQueueData, PrintedWasteZone } from "@shared/gfn";
+import { buildGfnZoneStreamingBaseUrl, isStandardGfnZone } from "@shared/gfn";
 import {
   loadStoredPrintedWastePingResults,
   saveStoredPrintedWastePingResults,
 } from "../utils/pingResultsStorage";
+import { spinnerTransition } from "./MotionProvider";
+import { useTranslation } from "../i18n";
+import { pickAutoSessionZone } from "../lib/autoSession";
 
 // ── Constants / helpers ───────────────────────────────────────────────────────
 
-/**
- * Only include standard NVIDIA zones (NP-*).
- * Alliance-partner zones start with NPA- and have their own routing
- * infrastructure that doesn't follow the cloudmatchbeta.nvidiagrid.net pattern.
- */
 function isStandardZone(zoneId: string): boolean {
-  return zoneId.startsWith("NP-") && !zoneId.startsWith("NPA-");
+  return isStandardGfnZone(zoneId);
 }
 
 /**
  * Build the direct cloudmatch URL from a zone ID.
- * "NP-AMS-08" → "https://np-ams-08.cloudmatchbeta.nvidiagrid.net/"
- * This URL is used as streamingBaseUrl in createSession to route the user
- * to that specific zone's load balancer.
+ * Used as streamingBaseUrl in createSession to route the user to that zone.
  */
 function constructZoneUrl(zoneId: string): string {
-  return `https://${zoneId.toLowerCase()}.cloudmatchbeta.nvidiagrid.net/`;
+  return buildGfnZoneStreamingBaseUrl(zoneId);
 }
 
 function formatWait(etaMs: number): string {
@@ -50,19 +48,17 @@ function getQueueColor(q: number): string {
   return "#ef4444";
 }
 
-const REGION_META: Record<string, { label: string; flag: string }> = {
-  US:   { label: "North America",  flag: "🇺🇸" },
-  EU:   { label: "Europe",         flag: "🇪🇺" },
-  JP:   { label: "Japan",          flag: "🇯🇵" },
-  KR:   { label: "South Korea",    flag: "🇰🇷" },
-  CA:   { label: "Canada",         flag: "🇨🇦" },
-  THAI: { label: "Southeast Asia", flag: "🇹🇭" },
-  MY:   { label: "Malaysia",       flag: "🇲🇾" },
+const REGION_META: Record<string, { flag: string }> = {
+  US:   { flag: "🇺🇸" },
+  EU:   { flag: "🇪🇺" },
+  JP:   { flag: "🇯🇵" },
+  KR:   { flag: "🇰🇷" },
+  CA:   { flag: "🇨🇦" },
+  THAI: { flag: "🇹🇭" },
+  MY:   { flag: "🇲🇾" },
 };
 const REGION_ORDER = ["US", "CA", "EU", "JP", "KR", "THAI", "MY"];
 const QUEUE_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
-const AUTO_PING_WEIGHT = 0.75;
-const AUTO_QUEUE_WEIGHT = 0.25;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -85,6 +81,7 @@ interface Props {
 }
 
 export function QueueServerSelectModal({ game, initialQueueData = null, onConfirm, onCancel }: Props): JSX.Element {
+  const { t } = useTranslation();
   const [queueData,  setQueueData]  = useState<PrintedWasteQueueData | null>(initialQueueData);
   const [queueLoading, setQueueLoading] = useState(initialQueueData === null);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -106,7 +103,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
         const data = await window.openNow.fetchPrintedWasteQueue();
         if (!cancelled) setQueueData(data);
       } catch {
-        if (!cancelled) setFetchError("Could not load queue data. You can still launch with default routing.");
+        if (!cancelled) setFetchError(t("queue.servers.fetchError"));
       } finally {
         if (!cancelled) setQueueLoading(false);
       }
@@ -282,23 +279,11 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
 
   // ── Recommendations ───────────────────────────────────────────────────────
 
-  // Auto: weighted lowest score with strict ping preference (75% ping + 25% queue).
-  // Falls back to queue-only
-  // when ping data isn't in yet.
+  // Auto: weighted score (75% ping + 25% queue) shared with the automatic
+  // launch path, including the Vietnam daytime rule for JP/IN zones.
   const autoZone = useMemo<ZoneInfo | null>(() => {
     if (zones.length === 0) return null;
-    const withPing = zones.filter((z) => z.pingMs !== null);
-    const pool     = withPing.length > 0 ? withPing : zones;
-    const maxPing  = Math.max(...pool.map((z) => z.pingMs ?? 999), 1);
-    const maxQueue = Math.max(...pool.map((z) => z.queuePosition), 1);
-    return pool.reduce((best, z) => {
-      const score = ((z.pingMs ?? maxPing) / maxPing) * AUTO_PING_WEIGHT + (z.queuePosition / maxQueue) * AUTO_QUEUE_WEIGHT;
-      const bScore = ((best.pingMs ?? maxPing) / maxPing) * AUTO_PING_WEIGHT + (best.queuePosition / maxQueue) * AUTO_QUEUE_WEIGHT;
-      if (score === bScore && z.pingMs !== null && best.pingMs !== null) {
-        return z.pingMs < best.pingMs ? z : best;
-      }
-      return score < bScore ? z : best;
-    }, pool[0]!);
+    return pickAutoSessionZone(zones);
   }, [zones]);
 
   // Closest: lowest latency. Only available after pings complete.
@@ -367,13 +352,13 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div>
               <h2 id="queue-server-select-title" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: "var(--ink)" }}>
-                Select Server
+                {t("queue.servers.title")}
               </h2>
               <p style={{ margin: "3px 0 0", fontSize: 13, color: "var(--ink-muted)" }}>
-                {game.title} · Free tier server queue
+                {t("queue.servers.subtitle", { title: game.title })}
               </p>
             </div>
-            <button onClick={onCancel} style={closeBtn} aria-label="Close">✕</button>
+            <button onClick={onCancel} style={closeBtn} aria-label={t("app.actions.close")}>✕</button>
           </div>
           <div style={{ height: 1, background: "var(--panel-border)", margin: "16px 0 0" }} />
         </div>
@@ -386,7 +371,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
             <CenteredNote>
               <Spinner />
               <span style={{ marginTop: 10, display: "block", fontSize: 14, color: "var(--ink-muted)" }}>
-                Fetching live queue data…
+                {t("queue.servers.loadingQueue")}
               </span>
             </CenteredNote>
           )}
@@ -409,18 +394,18 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
             <>
               {/* Recommended — always two cards side by side */}
               <div style={{ marginBottom: 20 }}>
-                <SectionLabel>Recommended</SectionLabel>
+                <SectionLabel>{t("queue.servers.recommended")}</SectionLabel>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
 
                   {/* Auto Selected */}
                   <RecommendCard
-                    label="⚡ Auto Selected"
+                    label={t("queue.servers.autoLabel")}
                     sublabel={
                       isPinging
-                        ? "Lowest queue · pinging…"
+                        ? t("queue.servers.autoSublabelPinging")
                         : zonePings
-                        ? "Best ping + queue balance"
-                        : "Lowest queue position"
+                        ? t("queue.servers.autoSublabelBalanced")
+                        : t("queue.servers.autoSublabelQueueOnly")
                     }
                     zone={autoZone}
                     selected={selected === "auto"}
@@ -430,13 +415,13 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
 
                   {/* Closest Server — always visible; shows spinner while pinging */}
                   <RecommendCard
-                    label="📍 Closest Server"
+                    label={t("queue.servers.closestLabel")}
                     sublabel={
                       isPinging
-                        ? "Measuring latency…"
+                        ? t("queue.servers.closestSublabelPinging")
                         : closestZone
-                        ? "Lowest latency to you"
-                        : "Ping unavailable"
+                        ? t("queue.servers.closestSublabelReady")
+                        : t("queue.servers.closestSublabelUnavailable")
                     }
                     zone={closestZone}
                     selected={selected === "closest"}
@@ -450,16 +435,16 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
 
               {/* All servers */}
               <div>
-                <SectionLabel>All Servers</SectionLabel>
+                <SectionLabel>{t("queue.servers.allServers")}</SectionLabel>
                 {regionOrder.map((region) => {
                   const regionZones = groupedZones[region] ?? [];
-                  const meta = REGION_META[region] ?? { label: region, flag: "🌐" };
+                  const meta = REGION_META[region] ?? { flag: "🌐" };
                   return (
                     <div key={region} style={{ marginBottom: 14 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
                         <span style={{ fontSize: 15 }}>{meta.flag}</span>
                         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)", letterSpacing: "0.03em" }}>
-                          {meta.label}
+                          {t(`queue.servers.regions.${region}`)}
                         </span>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -484,7 +469,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
 
           {!isLoading && !fetchError && zones.length === 0 && (
             <CenteredNote>
-              <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>No server data available.</span>
+              <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>{t("queue.servers.noServerData")}</span>
             </CenteredNote>
           )}
         </div>
@@ -499,7 +484,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
             onMouseEnter={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = "var(--ink-soft)"; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLAnchorElement).style.color = "var(--ink-dim)"; }}
           >
-            Powered by <strong style={{ color: "inherit" }}>PrintedWaste</strong>
+            {t("queue.servers.poweredBy")} <strong style={{ color: "inherit" }}>PrintedWaste</strong>
           </a>
           <div style={{ display: "flex", gap: 10 }}>
             <button
@@ -517,7 +502,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
                 btn.style.border = ghostBtn.border as string;
                 btn.style.color = ghostBtn.color as string;
               }}
-            >Cancel</button>
+            >{t("queue.servers.cancel")}</button>
             <button
               onClick={handleConfirm}
               style={launchBtn}
@@ -532,7 +517,7 @@ export function QueueServerSelectModal({ game, initialQueueData = null, onConfir
                 btn.style.boxShadow = launchBtn.boxShadow as string;
               }}
             >
-              Launch
+              {t("queue.servers.launch")}
             </button>
           </div>
         </div>
@@ -567,8 +552,9 @@ interface RecommendCardProps {
 }
 
 function RecommendCard({ label, sublabel, zone, selected, accent, pinging, disabled, onClick }: RecommendCardProps): JSX.Element {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
-  const regionMeta = zone ? (REGION_META[zone.pwRegion] ?? { label: zone.pwRegion, flag: "🌐" }) : null;
+  const regionMeta = zone ? (REGION_META[zone.pwRegion] ?? { flag: "🌐" }) : null;
 
   const isInteractive = !disabled && !pinging;
 
@@ -609,7 +595,7 @@ function RecommendCard({ label, sublabel, zone, selected, accent, pinging, disab
       {pinging ? (
         <>
           <div style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-muted)", marginBottom: 8 }}>—</div>
-          <div style={{ fontSize: 11, color: "var(--ink-dim)" }}>Pinging servers…</div>
+          <div style={{ fontSize: 11, color: "var(--ink-dim)" }}>{t("queue.servers.pingingServers")}</div>
         </>
       ) : zone ? (
         <>
@@ -618,12 +604,12 @@ function RecommendCard({ label, sublabel, zone, selected, accent, pinging, disab
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {zone.pingMs !== null && <Chip color={getPingColor(zone.pingMs)}>{zone.pingMs}ms</Chip>}
-            <Chip color={getQueueColor(zone.queuePosition)}>Queue: {zone.queuePosition}</Chip>
-            {zone.etaMs !== undefined && <Chip color="#6b7280">{formatWait(zone.etaMs)} wait</Chip>}
+            <Chip color={getQueueColor(zone.queuePosition)}>{t("queue.servers.queueChip", { count: zone.queuePosition })}</Chip>
+            {zone.etaMs !== undefined && <Chip color="#6b7280">{t("queue.servers.wait", { duration: formatWait(zone.etaMs) })}</Chip>}
           </div>
         </>
       ) : (
-        <div style={{ fontSize: 12, color: "var(--ink-dim)" }}>No ping data available</div>
+        <div style={{ fontSize: 12, color: "var(--ink-dim)" }}>{t("queue.servers.noPingData")}</div>
       )}
     </button>
   );
@@ -639,6 +625,7 @@ interface ZoneRowProps {
 }
 
 function ZoneRow({ zone, isAuto, isClosest, isPinging, selected, onClick }: ZoneRowProps): JSX.Element {
+  const { t } = useTranslation();
   const [hovered, setHovered] = useState(false);
 
   return (
@@ -680,12 +667,12 @@ function ZoneRow({ zone, isAuto, isClosest, isPinging, selected, onClick }: Zone
         </span>
         {isAuto && (
           <span style={{ fontSize: 10, background: "var(--accent-surface-strong)", color: "var(--accent)", borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>
-            AUTO
+            {t("queue.servers.autoBadge")}
           </span>
         )}
         {isClosest && !isAuto && (
           <span style={{ fontSize: 10, background: "var(--accent-surface)", color: "var(--accent)", borderRadius: 4, padding: "1px 5px", fontWeight: 700 }}>
-            NEAREST
+            {t("queue.servers.nearestBadge")}
           </span>
         )}
       </div>
@@ -693,7 +680,7 @@ function ZoneRow({ zone, isAuto, isClosest, isPinging, selected, onClick }: Zone
       {/* Right */}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexShrink: 0 }}>
         {isPinging ? (
-          <span style={{ fontSize: 11, color: "var(--ink-dim)", fontStyle: "italic" }}>pinging…</span>
+          <span style={{ fontSize: 11, color: "var(--ink-dim)", fontStyle: "italic" }}>{t("queue.servers.pingingShort")}</span>
         ) : zone.pingMs !== null ? (
           <span style={{ fontSize: 12, color: getPingColor(zone.pingMs), fontWeight: 600, minWidth: 46, textAlign: "right" }}>
             {zone.pingMs}ms
@@ -730,19 +717,21 @@ function Chip({ color, children }: { color: string; children: React.ReactNode })
 }
 
 function Spinner(): JSX.Element {
+  const { t } = useTranslation();
   return (
-    <>
-      <style>{`@keyframes on-spin{to{transform:rotate(360deg)}}`}</style>
-      <div style={{
+      <m.div
+        animate={{ rotate: 360 }}
+        transition={spinnerTransition}
+        role="status"
+        aria-label={t("queue.servers.loadingServersAria")}
+        style={{
         display: "inline-block",
         width: 26,
         height: 26,
         border: "3px solid rgba(255,255,255,0.08)",
         borderTop: "3px solid var(--accent)",
         borderRadius: "50%",
-        animation: "on-spin 0.75s linear infinite",
       }} />
-    </>
   );
 }
 
@@ -754,13 +743,15 @@ function MiniSpinner({
   borderColor?: string;
 }): JSX.Element {
   return (
-    <div style={{
+    <m.div
+      animate={{ rotate: 360 }}
+      transition={spinnerTransition}
+      style={{
       width: 9,
       height: 9,
       border: `2px solid ${borderColor}`,
       borderTop: `2px solid ${color}`,
       borderRadius: "50%",
-      animation: "on-spin 0.75s linear infinite",
       flexShrink: 0,
     }} />
   );

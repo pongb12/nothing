@@ -4,8 +4,6 @@ import type { DiscordActivityKind, DiscordActivityUpdate } from "@shared/discord
 
 export interface DiscordPresenceSessionState extends GfnSessionQueueState {
   appId?: number | string;
-  gpuType?: string;
-  serverRegion?: string;
 }
 
 export type DiscordCurrentActivity = Omit<DiscordActivityUpdate, "startTimestampMs"> & {
@@ -33,6 +31,7 @@ export function discordActivityKindForSession(session: DiscordPresenceSessionSta
 export function discordActivityFromSession(
   session: (SessionInfo | ActiveSessionInfo) & DiscordPresenceSessionState,
   gameName: string,
+  gameImageUrl?: string,
 ): DiscordActivityUpdate | null {
   const kind = discordActivityKindForSession(session);
   if (!kind) {
@@ -42,24 +41,12 @@ export function discordActivityFromSession(
   const appId = typeof session.appId === "number" ? session.appId.toString() : session.appId;
   return {
     gameName,
+    gameImageUrl,
     kind,
     appId,
     queuePosition: session.queuePosition,
     startTimestampMs: kind === "streaming" ? Date.now() : undefined,
-    serverRegion: session.serverRegion,
-    gpuType: session.gpuType,
-    largeImageKey: gameDiscordAssetKey(gameName),
   };
-}
-
-const GAME_ASSET_KEYS: Record<string, string> = {
-  "nte": "nte",
-};
-
-const DEFAULT_ASSET_KEY = "opennow_logo";
-
-export function gameDiscordAssetKey(gameName: string): string {
-  return GAME_ASSET_KEYS[gameName.toLowerCase().trim()] ?? DEFAULT_ASSET_KEY;
 }
 
 export function isSameDiscordActivity(
@@ -67,6 +54,9 @@ export function isSameDiscordActivity(
   next: DiscordActivityUpdate,
 ): boolean {
   if (!current || current.kind !== next.kind || current.queuePosition !== next.queuePosition) {
+    return false;
+  }
+  if (current.gameImageUrl !== next.gameImageUrl) {
     return false;
   }
   if (current.appId || next.appId) {
@@ -88,17 +78,10 @@ export function discordMonitorActivityDecision(
     return { action: "none" };
   }
 
-  // Never replace a human-readable game title with a numeric appId.
-  // When there is no current activity with a valid display name, leave the
-  // status as-is — the renderer supplies the correct title via IPC once
-  // the session transitions to streaming.
-  if (!current?.gameName) {
-    return current ? { action: "clear" } : { action: "none" };
-  }
-
-  const nextActivity = discordActivityFromSession(activeSession, current.gameName);
+  const gameName = current?.appId === sessionAppId ? current.gameName : sessionAppId;
+  const nextActivity = discordActivityFromSession(activeSession, gameName, current?.gameImageUrl);
   if (!nextActivity) {
-    return { action: "clear" };
+    return current?.appId === sessionAppId ? { action: "clear" } : { action: "none" };
   }
 
   const startTimestamp =

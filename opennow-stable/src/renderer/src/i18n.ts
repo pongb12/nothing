@@ -8,13 +8,26 @@ type TranslationLeaf = string;
 type TranslationTree = { [key: string]: TranslationLeaf | TranslationTree };
 
 const FALLBACK_LOCALE = "en";
+/** Primary language of this build when the user has not chosen one. */
+const DEFAULT_LOCALE = "vi";
 const LOCALE_STORAGE_KEY = "opennow.locale";
 
-const localeSources = import.meta.glob<string>("../../../../locales/*.json", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// Vite rewrites import.meta.glob at build time. Under plain Node (unit tests)
+// the runtime function does not exist, so degrade to an empty source map and
+// let the bundled fallback tree serve translations.
+const localeSources = (() => {
+  try {
+    return import.meta.glob<string>([
+      "../../../../locales/*.json",
+      "!../../../../locales/en.json",
+    ], {
+      query: "?raw",
+      import: "default",
+    });
+  } catch {
+    return {};
+  }
+})();
 
 const fallbackTree = fallbackTranslations as TranslationTree;
 const loadedLocales = new Map<string, TranslationTree>([[FALLBACK_LOCALE, fallbackTree]]);
@@ -23,6 +36,7 @@ const listeners = new Set<() => void>();
 let activeLocale = FALLBACK_LOCALE;
 let activeTranslations = fallbackTree;
 let snapshotVersion = 0;
+let localeLoadGeneration = 0;
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
@@ -48,11 +62,11 @@ function localeFromPath(path: string): string | null {
   return normalizeLocale(fileName.slice(0, -".json".length));
 }
 
-function getLocaleSource(locale: string): string | null {
+async function getLocaleSource(locale: string): Promise<string | null> {
   const normalized = normalizeLocale(locale);
-  for (const [path, source] of Object.entries(localeSources)) {
+  for (const [path, loadSource] of Object.entries(localeSources)) {
     if (localeFromPath(path) === normalized) {
-      return source;
+      return loadSource();
     }
   }
   return null;
@@ -80,17 +94,10 @@ function normalizeLocale(locale: string): string {
   return trimmed.split("-")[0] || FALLBACK_LOCALE;
 }
 
-function getBrowserLocaleCandidates(): string[] {
-  const languages = Array.isArray(navigator.languages) && navigator.languages.length > 0
-    ? navigator.languages
-    : [navigator.language];
-  return languages
-    .filter((locale): locale is string => typeof locale === "string" && locale.trim().length > 0)
-    .map(normalizeLocale);
-}
-
 function getInitialLocale(): string {
-  return readStoredLocale() ?? getBrowserLocaleCandidates()[0] ?? FALLBACK_LOCALE;
+  // An explicit stored choice always wins. Otherwise this build defaults to
+  // its primary language (Vietnamese); English remains the fallback tree.
+  return readStoredLocale() ?? DEFAULT_LOCALE;
 }
 
 function parseLocaleJson(locale: string, raw: string): TranslationTree | null {
@@ -107,14 +114,14 @@ function parseLocaleJson(locale: string, raw: string): TranslationTree | null {
   }
 }
 
-function loadTranslations(locale: string): TranslationTree | null {
+async function loadTranslations(locale: string): Promise<TranslationTree | null> {
   const normalized = normalizeLocale(locale);
   if (normalized === FALLBACK_LOCALE) return fallbackTree;
 
   const cached = loadedLocales.get(normalized);
   if (cached) return cached;
 
-  const source = getLocaleSource(normalized);
+  const source = await getLocaleSource(normalized);
   if (source === null) return null;
 
   const parsed = parseLocaleJson(normalized, source);
@@ -128,7 +135,11 @@ function setActiveTranslations(locale: string, translations: TranslationTree | n
   const normalized = normalizeLocale(locale);
   activeLocale = normalized;
   activeTranslations = translations ?? fallbackTree;
-  document.documentElement.lang = activeLocale;
+  try {
+    document.documentElement.lang = activeLocale;
+  } catch {
+    // No DOM in non-browser runtimes (unit tests).
+  }
   emitChange();
 }
 
@@ -161,13 +172,21 @@ export function t(key: string, values: TranslationValues = {}): string {
     readNestedValue(fallbackTree, key);
 
   if (!translation) {
-    if (import.meta.env.DEV) {
+    if ((import.meta.env as { DEV?: boolean } | undefined)?.DEV) {
       console.warn(`[i18n] Missing translation key "${key}".`);
     }
     return key;
   }
 
   return interpolate(translation, values);
+}
+
+/** Check whether a key resolves to a translation in the active or fallback tree. */
+export function hasTranslation(key: string): boolean {
+  return (
+    readNestedValue(activeTranslations, key) !== null ||
+    readNestedValue(fallbackTree, key) !== null
+  );
 }
 
 export function getLocale(): string {
@@ -185,14 +204,18 @@ export function getAvailableLocales(): string[] {
 
 export async function setLocale(locale: string): Promise<void> {
   const normalized = normalizeLocale(locale);
-  const translations = loadTranslations(normalized);
+  const generation = ++localeLoadGeneration;
   writeStoredLocale(normalized);
+  const translations = await loadTranslations(normalized);
+  if (generation !== localeLoadGeneration) return;
   setActiveTranslations(normalized, translations);
 }
 
 export async function initializeLocale(): Promise<void> {
   const initialLocale = getInitialLocale();
-  const translations = loadTranslations(initialLocale);
+  const generation = ++localeLoadGeneration;
+  const translations = await loadTranslations(initialLocale);
+  if (generation !== localeLoadGeneration) return;
   setActiveTranslations(initialLocale, translations);
 }
 

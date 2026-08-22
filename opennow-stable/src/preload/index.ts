@@ -9,7 +9,6 @@ import type {
   AuthSession,
   AuthSessionRequest,
   DirectLaunchRequest,
-  DvrRecordingEntry,
   GamesFetchRequest,
   CatalogBrowseRequest,
   ResolveLaunchIdRequest,
@@ -20,6 +19,12 @@ import type {
   MarkGameOwnedResult,
   OpenNowApi,
   SavedAccount,
+  ConsolePinClearRequest,
+  ConsolePinMutationResult,
+  ConsolePinSetRequest,
+  ConsolePinStatus,
+  ConsolePinVerifyRequest,
+  ConsolePinVerifyResult,
   SessionAdReportRequest,
   SessionCreateRequest,
   SessionPollRequest,
@@ -56,6 +61,7 @@ import type {
   GameAccountOperationResult,
 } from "@shared/gfn";
 import type { DiscordActivityUpdate } from "@shared/discord";
+import type { DesktopBugReportReceipt, DesktopBugReportRequest } from "@shared/bugReport";
 import { parseSerializedSessionErrorTransport } from "@shared/sessionError";
 
 const { contextBridge, ipcRenderer } = electron;
@@ -91,9 +97,17 @@ const api: OpenNowApi = {
   logout: () => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT),
   logoutAll: () => ipcRenderer.invoke(IPC_CHANNELS.AUTH_LOGOUT_ALL),
   getSavedAccounts: (): Promise<SavedAccount[]> => ipcRenderer.invoke(IPC_CHANNELS.AUTH_GET_SAVED_ACCOUNTS),
-  switchAccount: (userId: string): Promise<AuthSession> =>
-    ipcRenderer.invoke(IPC_CHANNELS.AUTH_SWITCH_ACCOUNT, userId),
+  switchAccount: (userId: string, pin?: string): Promise<AuthSession> =>
+    ipcRenderer.invoke(IPC_CHANNELS.AUTH_SWITCH_ACCOUNT, { userId, pin }),
   removeAccount: (userId: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.AUTH_REMOVE_ACCOUNT, userId),
+  getConsolePinStatus: (userId: string): Promise<ConsolePinStatus> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONSOLE_PIN_GET_STATUS, userId),
+  setConsolePin: (input: ConsolePinSetRequest): Promise<ConsolePinMutationResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONSOLE_PIN_SET, input),
+  clearConsolePin: (input: ConsolePinClearRequest): Promise<ConsolePinMutationResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONSOLE_PIN_CLEAR, input),
+  verifyConsolePin: (input: ConsolePinVerifyRequest): Promise<ConsolePinVerifyResult> =>
+    ipcRenderer.invoke(IPC_CHANNELS.CONSOLE_PIN_VERIFY, input),
   fetchSubscription: (input: SubscriptionFetchRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.SUBSCRIPTION_FETCH, input),
   fetchPersistentStorageLocations: (input: PersistentStorageLocationsFetchRequest = {}) =>
@@ -140,7 +154,7 @@ const api: OpenNowApi = {
   getActiveSessions: (token?: string, streamingBaseUrl?: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.GET_ACTIVE_SESSIONS, token, streamingBaseUrl),
   claimSession: (input: SessionClaimRequest) => invokeSessionChannel(IPC_CHANNELS.CLAIM_SESSION, input),
-  showSessionConflictDialog: () => ipcRenderer.invoke(IPC_CHANNELS.SESSION_CONFLICT_DIALOG),
+  showSessionConflictDialog: (locale?: string) => ipcRenderer.invoke(IPC_CHANNELS.SESSION_CONFLICT_DIALOG, locale),
   connectSignaling: (input: SignalingConnectRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONNECT_SIGNALING, input),
   disconnectSignaling: () => ipcRenderer.invoke(IPC_CHANNELS.DISCONNECT_SIGNALING),
@@ -173,9 +187,16 @@ const api: OpenNowApi = {
   },
   onToggleFullscreen: (listener: () => void) => {
     const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.FULLSCREEN_TOGGLE_EVENT, wrapped);
+    ipcRenderer.on("app:toggle-fullscreen", wrapped);
     return () => {
-      ipcRenderer.off(IPC_CHANNELS.FULLSCREEN_TOGGLE_EVENT, wrapped);
+      ipcRenderer.off("app:toggle-fullscreen", wrapped);
+    };
+  },
+  onExitFullscreen: (listener: () => void) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(IPC_CHANNELS.EXIT_FULLSCREEN, wrapped);
+    return () => {
+      ipcRenderer.off(IPC_CHANNELS.EXIT_FULLSCREEN, wrapped);
     };
   },
   quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.QUIT_APP),
@@ -199,22 +220,40 @@ const api: OpenNowApi = {
   getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) =>
     ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SET, key, value),
+  getGpuInfo: () => ipcRenderer.invoke(IPC_CHANNELS.GPU_GET_INFO),
   resetSettings: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_RESET),
-  selectNativeStreamerExecutable: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SELECT_NATIVE_STREAMER_EXECUTABLE),
+  selectNativeStreamerExecutable: (locale?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_SELECT_NATIVE_STREAMER_EXECUTABLE, locale),
   getNativeStreamerStatus: () => ipcRenderer.invoke(IPC_CHANNELS.NATIVE_STREAMER_STATUS),
   getNativeCloudGsyncCapabilities: () => ipcRenderer.invoke(IPC_CHANNELS.NATIVE_CLOUD_GSYNC_CAPABILITIES),
   notifyPointerLockChange: (active: boolean, suppressEscapeFullscreenGrace?: boolean) => {
     ipcRenderer.send(IPC_CHANNELS.POINTER_LOCK_CHANGE, active, suppressEscapeFullscreenGrace);
+  },
+  notifyNativeInputModeChange: (active: boolean, rawInputOwnsEscape: boolean) => {
+    ipcRenderer.send(IPC_CHANNELS.NATIVE_INPUT_MODE_CHANGE, active, rawInputOwnsEscape);
   },
   onExternalEscape: (listener: () => void) => {
     const wrapped = () => listener();
     ipcRenderer.on(IPC_CHANNELS.EXTERNAL_ESCAPE, wrapped);
     return () => ipcRenderer.off(IPC_CHANNELS.EXTERNAL_ESCAPE, wrapped);
   },
+  onStreamShortcutAction: (listener) => {
+    const wrapped = (
+      _event: Electron.IpcRendererEvent,
+      action: import("@shared/gfn").NativeStreamerShortcutAction,
+    ) => listener(action);
+    ipcRenderer.on(IPC_CHANNELS.STREAM_SHORTCUT_ACTION, wrapped);
+    return () => ipcRenderer.off(IPC_CHANNELS.STREAM_SHORTCUT_ACTION, wrapped);
+  },
+  setStreamShortcutInterceptionGate: (gate) => {
+    ipcRenderer.send(IPC_CHANNELS.STREAM_SHORTCUT_INTERCEPTION_CHANGE, gate);
+  },
   openExternalUrl: (url: string): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.OPEN_EXTERNAL_URL, url),
   getMicrophonePermission: () => ipcRenderer.invoke(IPC_CHANNELS.MICROPHONE_PERMISSION_GET),
   readClipboardText: (): Promise<string> => ipcRenderer.invoke(IPC_CHANNELS.CLIPBOARD_READ_TEXT),
   exportLogs: (format?: "text" | "json") => ipcRenderer.invoke(IPC_CHANNELS.LOGS_EXPORT, format),
+  submitBugReport: (input: DesktopBugReportRequest): Promise<DesktopBugReportReceipt> =>
+    ipcRenderer.invoke(IPC_CHANNELS.BUG_REPORT_SUBMIT, input),
   pingRegions: (regions: StreamRegion[]) => ipcRenderer.invoke(IPC_CHANNELS.PING_REGIONS, regions),
   saveScreenshot: (input: ScreenshotSaveRequest) => ipcRenderer.invoke(IPC_CHANNELS.SCREENSHOT_SAVE, input),
   listScreenshots: () => ipcRenderer.invoke(IPC_CHANNELS.SCREENSHOT_LIST),
@@ -222,9 +261,9 @@ const api: OpenNowApi = {
   saveScreenshotAs: (input: ScreenshotSaveAsRequest) => ipcRenderer.invoke(IPC_CHANNELS.SCREENSHOT_SAVE_AS, input),
   onTriggerScreenshot: (listener: () => void) => {
     const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.SCREENSHOT_TRIGGER_EVENT, wrapped);
+    ipcRenderer.on("app:trigger-screenshot", wrapped);
     return () => {
-      ipcRenderer.off(IPC_CHANNELS.SCREENSHOT_TRIGGER_EVENT, wrapped);
+      ipcRenderer.off("app:trigger-screenshot", wrapped);
     };
   },
   beginRecording: (input: RecordingBeginRequest): Promise<RecordingBeginResult> =>
@@ -275,51 +314,6 @@ const api: OpenNowApi = {
     return () => {
       ipcRenderer.off(IPC_CHANNELS.RELEASE_HIGHLIGHTS_SHOW, wrapped);
     };
-  },
-  reportIssue: () => ipcRenderer.invoke(IPC_CHANNELS.LOGS_REPORT_ISSUE) as Promise<{ url: string }>,
-  onTimerCoalesceTick: (listener: (id: string) => void) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, id: string) => {
-      listener(id);
-    };
-    ipcRenderer.on(IPC_CHANNELS.TIMER_COALESCE_TICK, wrapped);
-    return () => {
-      ipcRenderer.off(IPC_CHANNELS.TIMER_COALESCE_TICK, wrapped);
-    };
-  },
-  registerCoalescerSlot: (config: { id: string; periodMs: number; critical?: boolean }) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_REGISTER, config) as Promise<void>,
-  unregisterCoalescerSlot: (id: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_UNREGISTER, id) as Promise<void>,
-  setCoalescerStreaming: (streaming: boolean) =>
-    ipcRenderer.invoke(IPC_CHANNELS.TIMER_COALESCE_SET_STREAMING, streaming) as Promise<void>,
-  storeSessionHealth: (input: import("@shared/gfn").SessionHealthEntry) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SESSION_HEALTH_STORE, input) as Promise<void>,
-  listSessionHealth: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.SESSION_HEALTH_LIST) as Promise<import("@shared/gfn").SessionHealthEntry[]>,
-  listDvrRecordings: () => ipcRenderer.invoke(IPC_CHANNELS.DVR_LIST) as Promise<DvrRecordingEntry[]>,
-  addDvrRecording: (entry: DvrRecordingEntry) => ipcRenderer.invoke(IPC_CHANNELS.DVR_ADD, entry) as Promise<void>,
-  deleteDvrRecording: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_DELETE, id) as Promise<boolean>,
-  getDvrRecordingPath: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.DVR_GET_PATH, id) as Promise<string | null>,
-  cleanupDvrRecordings: (maxEntries: number) => ipcRenderer.invoke(IPC_CHANNELS.DVR_CLEANUP, maxEntries) as Promise<number>,
-  onGlobalHotkeyOpenApp: (listener: () => void) => {
-    const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_OPEN_APP, wrapped);
-    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_OPEN_APP, wrapped); };
-  },
-  onGlobalHotkeyReconnect: (listener: () => void) => {
-    const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_RECONNECT, wrapped);
-    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_RECONNECT, wrapped); };
-  },
-  onGlobalHotkeyToggleMic: (listener: () => void) => {
-    const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_TOGGLE_MIC, wrapped);
-    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_TOGGLE_MIC, wrapped); };
-  },
-  onGlobalHotkeyScreenshot: (listener: () => void) => {
-    const wrapped = () => listener();
-    ipcRenderer.on(IPC_CHANNELS.GLOBAL_HOTKEY_SCREENSHOT, wrapped);
-    return () => { ipcRenderer.off(IPC_CHANNELS.GLOBAL_HOTKEY_SCREENSHOT, wrapped); };
   },
 };
 

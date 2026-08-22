@@ -1,5 +1,8 @@
-import { AlertTriangle, Loader2, PauseCircle, PlayCircle, RefreshCcw, XCircle } from "lucide-react";
+import { AlertTriangle, Loader2, PauseCircle, PlayCircle, RefreshCcw, Volume2, VolumeX, XCircle } from "lucide-react";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type JSX } from "react";
+import { m } from "motion/react";
+import { spinnerTransition } from "./MotionProvider";
+import { useTranslation } from "../i18n";
 
 type QueueAdPlaybackState = "loading" | "playing" | "paused" | "stalled" | "blocked" | "timeout" | "error";
 export type QueueAdPlaybackEvent = "loadstart" | "playing" | "paused" | "ended" | "timeupdate" | "error";
@@ -24,9 +27,9 @@ interface QueueAdPreviewProps {
 }
 
 interface PlaybackPresentation {
-  label: string;
-  message: string;
-  retryLabel?: string;
+  labelKey: string;
+  messageKey?: string;
+  retryKey?: string;
   icon: typeof Loader2;
 }
 
@@ -34,50 +37,48 @@ function getPlaybackPresentation(state: QueueAdPlaybackState): PlaybackPresentat
   switch (state) {
     case "playing":
       return {
-        label: "Playing",
-        message: "",
+        labelKey: "queue.ad.playing",
         icon: PlayCircle,
       };
     case "paused":
       return {
-        label: "Paused",
-        message: "Ad paused before completion.",
-        retryLabel: "Resume",
+        labelKey: "queue.ad.paused",
+        messageKey: "queue.ad.pausedMessage",
+        retryKey: "queue.ad.resume",
         icon: PauseCircle,
       };
     case "stalled":
       return {
-        label: "Stalled",
-        message: "Playback stopped progressing.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.stalled",
+        messageKey: "queue.ad.stalledMessage",
+        retryKey: "queue.ad.retry",
         icon: AlertTriangle,
       };
     case "blocked":
       return {
-        label: "Autoplay blocked",
-        message: "Browser blocked automatic playback.",
-        retryLabel: "Start",
+        labelKey: "queue.ad.blocked",
+        messageKey: "queue.ad.blockedMessage",
+        retryKey: "queue.ad.start",
         icon: AlertTriangle,
       };
     case "timeout":
       return {
-        label: "Timed out",
-        message: "Ad did not start in time.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.timeout",
+        messageKey: "queue.ad.timeoutMessage",
+        retryKey: "queue.ad.retry",
         icon: AlertTriangle,
       };
     case "error":
       return {
-        label: "Playback error",
-        message: "Media failed to load.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.error",
+        messageKey: "queue.ad.errorMessage",
+        retryKey: "queue.ad.retry",
         icon: XCircle,
       };
     case "loading":
     default:
       return {
-        label: "",
-        message: "",
+        labelKey: "",
         icon: Loader2,
       };
   }
@@ -87,8 +88,10 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
   { mediaUrl, title, onPlaybackEvent }: QueueAdPreviewProps,
   ref,
 ): JSX.Element {
+  const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playbackStateRef = useRef<QueueAdPlaybackState>("loading");
+  const mutedRef = useRef(false);
   // Guards against firing "ended" twice when the proactive timeupdate path
   // already fired it before the native ended event arrives.
   const finishFiredRef = useRef(false);
@@ -101,6 +104,7 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
     onPlaybackEventRef.current = onPlaybackEvent;
   });
   const [playbackState, setPlaybackState] = useState<QueueAdPlaybackState>("loading");
+  const [muted, setMuted] = useState(false);
 
   const setPlayback = (next: QueueAdPlaybackState): void => {
     playbackStateRef.current = next;
@@ -115,6 +119,21 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
 
     setPlayback("loading");
 
+    if (mutedRef.current) {
+      video.muted = true;
+      try {
+        await video.play();
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "NotAllowedError") {
+          setPlayback("blocked");
+          return;
+        }
+        console.warn("Queue ad playback failed:", error);
+        setPlayback("error");
+      }
+      return;
+    }
+
     // Try audible playback first (matching official client behaviour).
     // Fall back to muted if the autoplay policy blocks audio.
     try {
@@ -127,6 +146,8 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
 
     try {
       video.muted = true;
+      mutedRef.current = true;
+      setMuted(true);
       await video.play();
     } catch (error) {
       if (error instanceof DOMException && error.name === "NotAllowedError") {
@@ -136,6 +157,18 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
       console.warn("Queue ad playback failed:", error);
       setPlayback("error");
     }
+  };
+
+  const toggleMuted = (): void => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    const nextMuted = !video.muted;
+    video.muted = nextMuted;
+    mutedRef.current = nextMuted;
+    setMuted(nextMuted);
   };
 
   useImperativeHandle(ref, () => ({
@@ -264,6 +297,10 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
   const presentation = getPlaybackPresentation(playbackState);
   const StatusIcon = presentation.icon;
   const showFrameOverlay = playbackState !== "playing";
+  const muteLabel = muted ? t("streamLoading.ads.unmute") : t("streamLoading.ads.mute");
+  const muteButtonLabel = muted
+    ? t("streamLoading.ads.unmuteAdvertisement")
+    : t("streamLoading.ads.muteAdvertisement");
 
   return (
     <div className={`queue-ad-preview queue-ad-preview--${playbackState}`}>
@@ -275,28 +312,47 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
           autoPlay
           playsInline
           preload="auto"
-          aria-label={title ? `${title} advertisement` : "Advertisement"}
+          aria-label={title
+            ? t("streamLoading.ads.titledAdvertisement", { title })
+            : t("streamLoading.ads.advertisement")}
         />
         {showFrameOverlay && (
           <div className="queue-ad-preview-overlay" aria-hidden="true">
             <div className="queue-ad-preview-overlay-inner">
-              <StatusIcon className={`queue-ad-preview-overlay-icon${playbackState === "loading" ? " queue-ad-preview-icon--spinning" : ""}`} size={18} />
+              <m.span
+                className="queue-ad-preview-overlay-icon"
+                animate={playbackState === "loading" ? { rotate: 360 } : { rotate: 0 }}
+                transition={playbackState === "loading" ? spinnerTransition : { duration: 0.16 }}
+              >
+                <StatusIcon size={18} />
+              </m.span>
             </div>
           </div>
         )}
+        <button
+          className={`queue-ad-preview-mute${muted ? " queue-ad-preview-mute--active" : ""}`}
+          type="button"
+          onClick={toggleMuted}
+          aria-label={muteButtonLabel}
+          aria-pressed={muted}
+          title={muteButtonLabel}
+        >
+          {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          <span>{muteLabel}</span>
+        </button>
       </div>
-      {presentation.retryLabel && (
+      {presentation.retryKey && (
         <div className="queue-ad-preview-status" aria-live="polite">
           <div className="queue-ad-preview-status-main">
             <StatusIcon className="queue-ad-preview-icon" size={16} />
             <div className="queue-ad-preview-copy">
-              <span className="queue-ad-preview-label">{presentation.label}</span>
-              {presentation.message && <span className="queue-ad-preview-message">{presentation.message}</span>}
+              <span className="queue-ad-preview-label">{t(presentation.labelKey)}</span>
+              {presentation.messageKey && <span className="queue-ad-preview-message">{t(presentation.messageKey)}</span>}
             </div>
           </div>
           <button className="queue-ad-preview-retry" onClick={() => void attemptPlayback()} type="button">
             <RefreshCcw size={14} />
-            <span>{presentation.retryLabel}</span>
+            <span>{t(presentation.retryKey)}</span>
           </button>
         </div>
       )}

@@ -1,6 +1,7 @@
 import { app, type BrowserWindow } from "electron";
 import { join } from "node:path";
 import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { createMainTranslator } from "../i18n/mainI18n";
 import type {
   ScreenshotDeleteRequest,
   ScreenshotEntry,
@@ -49,22 +50,19 @@ export async function listScreenshots(): Promise<ScreenshotEntry[]> {
     .map((entry) => entry.name)
     .filter((name) => /\.(png|jpg|jpeg|webp)$/i.test(name));
 
-  const loaded = await Promise.all(
-    screenshotFiles.map(async (fileName): Promise<ScreenshotEntry | null> => {
+  const metadata = await Promise.all(
+    screenshotFiles.map(async (fileName) => {
       const filePath = join(dir, fileName);
       try {
         const fileStats = await stat(filePath);
-        const fileBuffer = await readFile(filePath);
         const extMatch = /\.([^.]+)$/.exec(fileName);
         const ext = (extMatch?.[1] ?? "png").toLowerCase();
-
         return {
-          id: fileName,
           fileName,
           filePath,
           createdAtMs: fileStats.birthtimeMs || fileStats.mtimeMs,
           sizeBytes: fileStats.size,
-          dataUrl: buildScreenshotDataUrl(ext, fileBuffer),
+          ext,
         };
       } catch {
         return null;
@@ -72,10 +70,33 @@ export async function listScreenshots(): Promise<ScreenshotEntry[]> {
     }),
   );
 
-  return loaded
-    .filter((item): item is ScreenshotEntry => item !== null)
-    .sort((a, b) => b.createdAtMs - a.createdAtMs)
-    .slice(0, SCREENSHOT_LIMIT);
+  const newest = metadata
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+  const loaded: ScreenshotEntry[] = [];
+  for (let offset = 0; offset < newest.length && loaded.length < SCREENSHOT_LIMIT; offset += SCREENSHOT_LIMIT) {
+    const batch = await Promise.all(
+      newest.slice(offset, offset + SCREENSHOT_LIMIT).map(async (item): Promise<ScreenshotEntry | null> => {
+        try {
+          const fileBuffer = await readFile(item.filePath);
+          return {
+            id: item.fileName,
+            fileName: item.fileName,
+            filePath: item.filePath,
+            createdAtMs: item.createdAtMs,
+            sizeBytes: item.sizeBytes,
+            dataUrl: buildScreenshotDataUrl(item.ext, fileBuffer),
+          };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    loaded.push(...batch.filter((item): item is ScreenshotEntry => item !== null));
+  }
+
+  return loaded.slice(0, SCREENSHOT_LIMIT);
 }
 
 export async function saveScreenshot(
@@ -117,14 +138,15 @@ export async function saveScreenshotAs(
   const dir = await ensureScreenshotDirectory();
   const sourcePath = join(dir, input.id);
 
+  const t = createMainTranslator(input.locale);
   const saveDialogOptions = {
-    title: "Save Screenshot",
+    title: t("stream.screenshots.saveDialogTitle"),
     defaultPath: join(app.getPath("pictures"), input.id),
     filters: [
-      { name: "PNG Image", extensions: ["png"] },
-      { name: "JPEG Image", extensions: ["jpg", "jpeg"] },
-      { name: "WebP Image", extensions: ["webp"] },
-      { name: "All Files", extensions: ["*"] },
+      { name: "PNG", extensions: ["png"] },
+      { name: "JPEG", extensions: ["jpg", "jpeg"] },
+      { name: "WebP", extensions: ["webp"] },
+      { name: t("settings.nativeStreamer.filterAllFiles"), extensions: ["*"] },
     ],
   };
   const mainWindow = deps.getMainWindow();

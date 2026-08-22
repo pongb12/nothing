@@ -1,17 +1,16 @@
 import { Client } from "discord-rpc";
-import type { DiscordActivityUpdate } from "../shared/discord";
-import { gameDiscordAssetKey } from "./discordPresence";
+import type { DiscordActivityUpdate } from "@shared/discord";
 
 /**
  * Discord Application ID for OpenNOW.
  * Register an application at https://discord.com/developers/applications
  * and paste its Client ID here.
  */
-const DISCORD_CLIENT_ID = "1529493113243172937";
+const DISCORD_CLIENT_ID = "1479944467112001669";
 
 let rpcClient: Client | null = null;
 let connected = false;
-type DiscordRpcActivity = Omit<DiscordActivityUpdate, "startTimestampMs"> & {
+export type DiscordRpcActivity = Omit<DiscordActivityUpdate, "startTimestampMs"> & {
   startTimestamp?: Date;
 };
 
@@ -76,26 +75,40 @@ export function isDiscordRpcConnected(): boolean {
  * how long the user has been playing.
  */
 function activityState(activity: DiscordRpcActivity): string {
-  if (activity.kind === "streaming") {
-    return `Playing ${activity.gameName}`;
-  }
-
-  const parts: string[] = [];
   switch (activity.kind) {
     case "queued":
-      parts.push(activity.queuePosition ? `In queue (#${activity.queuePosition})` : "In queue");
-      break;
+      return activity.queuePosition ? `In queue (#${activity.queuePosition})` : "In queue";
     case "starting":
-      parts.push("Starting stream");
-      break;
+      return "Starting stream";
+    case "streaming":
+      return "Streaming via OpenNow";
   }
-  if (activity.serverRegion) {
-    parts.push(`Region: ${activity.serverRegion}`);
+}
+
+export function discordRpcImageUrl(imageUrl?: string): string | undefined {
+  const candidate = imageUrl?.trim();
+  if (!candidate) {
+    return undefined;
   }
-  if (activity.gpuType) {
-    parts.push(activity.gpuType);
+  try {
+    return new URL(candidate).protocol === "https:" ? candidate : undefined;
+  } catch {
+    return undefined;
   }
-  return parts.join(" | ");
+}
+
+export function discordRpcActivityPayload(activity: DiscordRpcActivity) {
+  const gameImageUrl = discordRpcImageUrl(activity.gameImageUrl);
+  return {
+    details: activity.gameName,
+    state: activityState(activity),
+    ...(activity.startTimestamp ? { startTimestamp: activity.startTimestamp } : {}),
+    ...(gameImageUrl ? {
+      largeImageKey: gameImageUrl,
+      largeImageText: activity.gameName,
+    } : {}),
+    instance: false,
+  };
 }
 
 export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
@@ -106,19 +119,8 @@ export async function setActivity(activity: DiscordRpcActivity): Promise<void> {
   }
 
   try {
-    const largeImageKey = activity.largeImageKey ?? gameDiscordAssetKey(activity.gameName);
-    const rpcActivity = {
-      details: "OpenNow \u2013 Customized by Pongb",
-      state: activityState(activity),
-      ...(activity.startTimestamp ? { startTimestamp: activity.startTimestamp } : {}),
-      largeImageKey,
-      largeImageText: activity.gameName,
-      instance: false,
-    };
-    await rpcClient.setActivity({
-      ...rpcActivity,
-    });
-    lastActivity = { ...pendingActivity, largeImageKey };
+    await rpcClient.setActivity(discordRpcActivityPayload(activity));
+    lastActivity = pendingActivity;
     pendingActivity = null;
   } catch (err) {
     pendingActivity = null;

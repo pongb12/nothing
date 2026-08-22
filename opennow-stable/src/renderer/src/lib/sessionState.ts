@@ -6,16 +6,25 @@ import {
 } from "@shared/gfn";
 
 import type { LaunchErrorState, StreamLoadingStatus, StreamStatus } from "./appTypes";
+import { remoteSessionEndCode } from "./streamSessionHelpers";
+
+import { hasTranslation, t } from "../i18n";
 
 type TranslateFunction = typeof import("../i18n").t;
+
+export const PREMATURE_REMOTE_SESSION_END_WINDOW_MS = 60_000;
 
 const GFN_SESSION_LIMIT_EXCEEDED_CODE = 3237093643;
 const GFN_INSUFFICIENT_PLAYABILITY_CODE = 3237093718;
 const GFN_USER_STORAGE_NOT_AVAILABLE_CODE = 3237093721;
 const GFN_STORAGE_NOT_AVAILABLE_CODE = 3237093722;
-const GFN_NETWORK_ERROR_CODE = 3237093632;
-const GFN_REGION_UNAVAILABLE_CODE = 3237093650;
-const GFN_NATIVE_STREAMER_ERROR_CODE = 3237093680;
+
+/** Look up a localized GFN error message by numeric error code, if known. */
+function gfnLocalizedMessage(code: number | undefined, field: "title" | "description"): string {
+  if (code === undefined) return "";
+  const key = `errors.gfn.${code}.${field}`;
+  return hasTranslation(key) ? t(key) : "";
+}
 
 export function isSessionReadyForConnect(status: number): boolean {
   return isSessionReadyForConnectStatus(status);
@@ -86,6 +95,14 @@ export function toLoadingStatus(status: StreamStatus): StreamLoadingStatus {
   }
 }
 
+export function isStreamVideoReady(
+  status: StreamStatus,
+  diagnosticsReady: boolean,
+  videoElementHasFrame: boolean,
+): boolean {
+  return status === "streaming" && (diagnosticsReady || videoElementHasFrame);
+}
+
 export function toCodeLabel(code: number | undefined): string | undefined {
   if (code === undefined) return undefined;
   if (code === GFN_SESSION_LIMIT_EXCEEDED_CODE) return `SessionLimitExceeded (${code})`;
@@ -154,48 +171,6 @@ function toInsufficientPlayabilityState(
   };
 }
 
-export function isNetworkError(error: unknown): boolean {
-  if (error && typeof error === "object" && "gfnErrorCode" in error) {
-    const code = error.gfnErrorCode;
-    if (typeof code === "number") {
-      return code === GFN_NETWORK_ERROR_CODE;
-    }
-  }
-  if (error instanceof Error) {
-    const msg = error.message.toUpperCase();
-    return msg.includes("NETWORK") || msg.includes("TIMEOUT") || msg.includes("ECONNREFUSED") || msg.includes("ENOTFOUND");
-  }
-  return false;
-}
-
-export function isNativeStreamerError(error: unknown): boolean {
-  if (error && typeof error === "object" && "gfnErrorCode" in error) {
-    const code = error.gfnErrorCode;
-    if (typeof code === "number") {
-      return code === GFN_NATIVE_STREAMER_ERROR_CODE;
-    }
-  }
-  if (error instanceof Error) {
-    const msg = error.message.toUpperCase();
-    return msg.includes("NATIVE STREAMER") || msg.includes("GSTREAMER") || msg.includes("NATIVE_STREAMER_FALLBACK");
-  }
-  return false;
-}
-
-export function isRegionUnavailableError(error: unknown): boolean {
-  if (error && typeof error === "object" && "gfnErrorCode" in error) {
-    const code = error.gfnErrorCode;
-    if (typeof code === "number") {
-      return code === GFN_REGION_UNAVAILABLE_CODE;
-    }
-  }
-  if (error instanceof Error) {
-    const msg = error.message.toUpperCase();
-    return msg.includes("REGION") && (msg.includes("UNAVAILABLE") || msg.includes("NO CAPACITY"));
-  }
-  return false;
-}
-
 export function toLaunchErrorState(
   t: TranslateFunction,
   error: unknown,
@@ -252,43 +227,12 @@ export function toLaunchErrorState(
     };
   }
 
-  if (isRegionUnavailableError(error) || combined.includes("REGION") && (combined.includes("UNAVAILABLE") || combined.includes("NO CAPACITY"))) {
-    return {
-      stage,
-      title: t("errors.regionUnavailableTitle"),
-      description: t("errors.regionUnavailableDescription"),
-      codeLabel: toCodeLabel(code),
-      action: "switch-region",
-      actionLabel: t("errors.regionUnavailableAction"),
-    };
-  }
-
-  if (isNativeStreamerError(error) || combined.includes("NATIVE STREAMER") || combined.includes("GSTREAMER")) {
-    return {
-      stage,
-      title: t("errors.nativeStreamerErrorTitle"),
-      description: t("errors.nativeStreamerErrorDescription"),
-      codeLabel: toCodeLabel(code),
-      action: "disable-native-streamer",
-      actionLabel: t("errors.nativeStreamerErrorAction"),
-    };
-  }
-
-  if (isNetworkError(error) || combined.includes("NETWORK") || combined.includes("TIMEOUT") || combined.includes("ECONNREFUSED")) {
-    return {
-      stage,
-      title: t("errors.networkErrorTitle"),
-      description: t("errors.networkErrorDescription"),
-      codeLabel: toCodeLabel(code),
-      action: "lower-resolution",
-      actionLabel: t("errors.networkErrorAction"),
-    };
-  }
-
+  const gfnTitle = gfnLocalizedMessage(code, "title");
+  const gfnDescription = gfnLocalizedMessage(code, "description");
   return {
     stage,
-    title: titleFromError || t("errors.launchFailedTitle"),
-    description: descriptionFromError || messageFromError || statusDescription || unknownMessage,
+    title: gfnTitle || titleFromError || t("errors.launchFailedTitle"),
+    description: gfnDescription || descriptionFromError || statusDescription || unknownMessage,
     codeLabel: toCodeLabel(code),
   };
 }
@@ -298,4 +242,25 @@ export function streamStatusToLoadingStage(status: StreamStatus): StreamLoadingS
     return status;
   }
   return "connecting";
+}
+
+export function toRemoteSessionEndedError(
+  t: TranslateFunction,
+  status: StreamStatus,
+  reason: string,
+): LaunchErrorState {
+  return {
+    stage: streamStatusToLoadingStage(status),
+    title: t("errors.remoteSessionEndedTitle"),
+    description: t("errors.remoteSessionEndedDescription"),
+    codeLabel: remoteSessionEndCode(reason),
+  };
+}
+
+export function shouldSurfaceRemoteSessionEnd(
+  sessionStartedAtMs: number | null,
+  endedAtMs: number,
+): boolean {
+  return sessionStartedAtMs === null ||
+    endedAtMs - sessionStartedAtMs < PREMATURE_REMOTE_SESSION_END_WINDOW_MS;
 }

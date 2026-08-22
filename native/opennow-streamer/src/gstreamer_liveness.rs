@@ -145,15 +145,12 @@ pub(crate) struct VideoLivenessState {
     zero_copy_d3d12: AtomicBool,
     rtp_video_src_pad: Mutex<Option<gst::Pad>>,
     requested_fps: AtomicU32,
-    negotiated_resolution: Mutex<Option<String>>,
-    negotiated_fps: AtomicU32,
     framerate_mismatch_warned: AtomicBool,
     transition_flush_escalation_enabled: AtomicBool,
     first_encoded_logged: AtomicBool,
     startup_keyframe_requested: AtomicBool,
     startup_resync_requested: AtomicBool,
     startup_fatal_reported: AtomicBool,
-
 }
 
 impl VideoLivenessState {
@@ -186,8 +183,6 @@ impl VideoLivenessState {
             zero_copy_d3d12: AtomicBool::new(false),
             rtp_video_src_pad: Mutex::new(None),
             requested_fps: AtomicU32::new(0),
-            negotiated_resolution: Mutex::new(None),
-            negotiated_fps: AtomicU32::new(0),
             framerate_mismatch_warned: AtomicBool::new(false),
             transition_flush_escalation_enabled: AtomicBool::new(true),
             first_encoded_logged: AtomicBool::new(false),
@@ -259,22 +254,6 @@ impl VideoLivenessState {
                 .unwrap_or(true),
             Ordering::Relaxed,
         );
-        if let Ok(mut neg_resolution) = self.negotiated_resolution.lock() {
-            *neg_resolution = context
-                .session
-                .negotiated_stream_profile
-                .as_ref()
-                .and_then(|profile| profile.resolution.clone());
-        }
-        self.negotiated_fps.store(
-            context
-                .session
-                .negotiated_stream_profile
-                .as_ref()
-                .and_then(|profile| profile.fps)
-                .unwrap_or(0),
-            Ordering::Relaxed,
-        );
         self.startup_keyframe_requested
             .store(false, Ordering::Relaxed);
         self.startup_resync_requested
@@ -312,6 +291,13 @@ impl VideoLivenessState {
     }
 
     pub(crate) fn set_stats_overlay(&self, overlay: Option<gst::Element>) {
+        if let Some(element) = overlay.as_ref() {
+            set_property_if_supported(
+                element,
+                "visible",
+                self.stats_overlay_visible.load(Ordering::Relaxed),
+            );
+        }
         if let Ok(mut current) = self.stats_overlay.lock() {
             *current = overlay;
         }
@@ -385,37 +371,6 @@ impl VideoLivenessState {
         if let Ok(mut current) = self.rtp_video_src_pad.lock() {
             *current = Some(pad.clone());
         }
-    }
-
-    fn log_fatal_stall_resolution_comparison(
-        &self,
-        stall_ms: u64,
-        event_sender: &Option<Sender<Event>>,
-    ) {
-        let requested = self.resolution.lock().map(|r| r.clone()).unwrap_or_default();
-        let negotiated = self
-            .negotiated_resolution
-            .lock()
-            .ok()
-            .and_then(|r| r.clone())
-            .unwrap_or_else(|| "n/a".to_owned());
-        let caps_frame = self
-            .caps_framerate()
-            .unwrap_or_else(|| "unknown".to_owned());
-        let requested_fps = self.requested_fps();
-        let negotiated_fps = self.negotiated_fps.load(Ordering::Relaxed);
-        send_log(
-            event_sender,
-            "warn",
-            format!(
-                "Native video fatal stall resolution comparison: requested={}x{}fps negotiated={}x{}fps actualCapsFramerate={} stallMs={stall_ms}.",
-                requested,
-                requested_fps.map(|f| f.to_string()).unwrap_or_else(|| "n/a".to_owned()),
-                negotiated,
-                if negotiated_fps > 0 { negotiated_fps.to_string() } else { "n/a".to_owned() },
-                caps_frame,
-            ),
-        );
     }
 
     fn requested_fps(&self) -> Option<u32> {
@@ -938,46 +893,14 @@ fn run_video_liveness_watchdog(
                         state.transition_flush_escalation_enabled(),
                     ),
                 );
-                state.log_fatal_stall_resolution_comparison(stall_ms, &event_sender);
-                if let Err(error) = pipeline.set_state(gst::State::Ready) {
-                    send_log(
-                        &event_sender,
-                        "error",
-                        format!("Failed to transition GStreamer pipeline to Ready during fatal stall recovery: {error:?}."),
-                    );
-                } else {
-                    send_log(
-                        &event_sender,
-                        "warn",
-                        "Transitioned GStreamer pipeline to Ready; now returning to Playing to force decoder renegotiation."
-                            .to_owned(),
-                    );
-                    if let Err(error) = pipeline.set_state(gst::State::Playing) {
-                        send_log(
-                            &event_sender,
-                            "error",
-                            format!("Failed to return GStreamer pipeline to Playing after fatal stall recovery: {error:?}."),
-                        );
-                    } else {
-                        send_log(
-                            &event_sender,
-                            "info",
-                            "GStreamer pipeline restarted after fatal video stall; decoder reconfiguration triggered."
-                                .to_owned(),
-                        );
-                    }
+                if let Some(event_sender) = &event_sender {
+                    let _ = event_sender.send(Event::Error {
+                        code: "native-video-stall-fatal".to_owned(),
+                        message: format!(
+                            "Native video stall recovery exhausted after {stall_ms}ms ({likely_stage})."
+                        ),
+                    });
                 }
-                state.record_transition(
-                    "decoder-restart",
-                    "liveness-watchdog",
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    &event_sender,
-                );
             }
             VideoStallAction::Recovered { stall_ms } => {
                 if state.queue_depth() > DEFAULT_VIDEO_QUEUE_DEPTH {
@@ -1060,22 +983,54 @@ fn maybe_recover_video_startup(
     if audio_active_ms >= VIDEO_STARTUP_FATAL_MS
         && !state.startup_fatal_reported.swap(true, Ordering::Relaxed)
     {
+        let (code, failure_stage) = classify_video_startup_failure(
+            state.encoded_bytes_total.load(Ordering::Relaxed),
+            decoded_total,
+            sink_total,
+        );
         send_log(
             event_sender,
             "error",
             format!(
-                "Native video startup still has no rendered frame after {audio_active_ms}ms of active audio; startupAge={now_ms}ms encodedAge={encoded_age} decoded={decoded_total} sink={sink_total}. Treating startup as failed instead of restarting the WebRTC pipeline."
+                "Native video startup still has no rendered frame after {audio_active_ms}ms of active audio; stage={failure_stage} startupAge={now_ms}ms encodedAge={encoded_age} decoded={decoded_total} sink={sink_total}."
             ),
         );
         request_upstream_key_unit(state, event_sender);
         if let Some(event_sender) = event_sender {
             let _ = event_sender.send(Event::Error {
-                code: "native-video-startup-timeout".to_owned(),
-                message: "Native video startup timed out before the first rendered frame."
-                    .to_owned(),
+                code: code.to_owned(),
+                message: format!(
+                    "Native video startup timed out before the first rendered frame ({failure_stage})."
+                ),
             });
         }
     }
+}
+
+pub(crate) fn classify_video_startup_failure(
+    encoded_bytes: u64,
+    decoded_frames: u64,
+    sink_frames: u64,
+) -> (&'static str, &'static str) {
+    if encoded_bytes == 0 {
+        return ("native-video-input-startup-timeout", "RTP video input");
+    }
+    if decoded_frames == 0 {
+        return (
+            "native-video-decoder-startup-timeout",
+            "video decoder output",
+        );
+    }
+    if sink_frames == 0 {
+        return (
+            "native-video-renderer-startup-timeout",
+            "video renderer input",
+        );
+    }
+    (
+        "native-video-presentation-startup-timeout",
+        "native presentation",
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1515,7 +1470,7 @@ pub(crate) fn watch_first_sink_buffer(
                 let message = if use_external_renderer_window() {
                     "Native video frames reached the external low-latency GStreamer renderer window."
                 } else {
-                    "Native video frames reached the embedded low-latency GStreamer sink."
+                    "Native video frames reached the internal child-surface GStreamer renderer."
                 };
                 let _ = event_sender.send(Event::Status {
                     status: "streaming",

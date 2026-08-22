@@ -11,20 +11,45 @@ export interface LogEntry {
   args: unknown[];
 }
 
-export interface StructuredLogEntry extends LogEntry {
-  module?: string;
-  function?: string;
-  sessionId?: string;
+export interface PreviousLogSnapshot {
+  capturedAt: number;
+  text: string;
 }
 
-export interface LogRotatorOptions {
-  maxSizeBytes: number;
-  maxFiles: number;
-  logDir: string;
+interface RetainedLogContext {
+  updatedAt: number;
+  values: Record<string, unknown>;
 }
+
+interface ConsoleOutputStream {
+  destroyed?: boolean;
+  writable?: boolean;
+  writableEnded?: boolean;
+  on?(event: "error", listener: (error: unknown) => void): unknown;
+  removeListener?(event: "error", listener: (error: unknown) => void): unknown;
+  listeners?(event: "error"): unknown[];
+}
+
+interface ConsoleOutputStreams {
+  stdout?: ConsoleOutputStream;
+  stderr?: ConsoleOutputStream;
+}
+
+const BROKEN_WRITE_ERROR_CODES = new Set([
+  "EIO",
+  "EPIPE",
+  "ERR_STREAM_DESTROYED",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ERR_STREAM_WRITE_AFTER_END",
+]);
 
 /** Maximum number of log entries to keep in memory */
 const MAX_LOG_ENTRIES = 5000;
+
+/** Retained state is intentionally small so frequent runtime updates stay cheap. */
+const MAX_CONTEXT_SECTIONS = 32;
+const MAX_CONTEXT_FIELDS = 64;
+const MAX_CONTEXT_VALUE_CHARACTERS = 4000;
 
 /** Patterns for sensitive data redaction */
 const SENSITIVE_PATTERNS = [
@@ -32,12 +57,14 @@ const SENSITIVE_PATTERNS = [
   { pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, replacement: "[Redacted for privacy]" },
   // Authorization tokens (GFNJWT, Bearer, etc.)
   { pattern: /Authorization["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]+\s+[a-zA-Z0-9_-]+/gi, replacement: 'Authorization: [Redacted for privacy]' },
+  { pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, replacement: "Bearer [Redacted for privacy]" },
   // JWT tokens (three base64url parts separated by dots)
   { pattern: /[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}/g, replacement: "[Redacted for privacy]" },
   // Client tokens, access tokens
   { pattern: /client[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'client_token: [Redacted for privacy]' },
   { pattern: /access[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'access_token: [Redacted for privacy]' },
   { pattern: /refresh[_-]?token["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'refresh_token: [Redacted for privacy]' },
+  { pattern: /\b(?:ice[_-]?pwd|ice[_-]?ufrag|pwd|ufrag)["']?\s*[:=]\s*["']?[^\s"',;&]+/gi, replacement: 'ice_credential: [Redacted for privacy]' },
   // Session IDs (UUID-like)
   { pattern: /session[_-]?id["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, replacement: 'session_id: [Redacted for privacy]' },
   // Passwords
@@ -49,6 +76,8 @@ const SENSITIVE_PATTERNS = [
   { pattern: /secret["']?\s*[:=]\s*["']?[^\s"']{8,}/gi, replacement: 'secret: [Redacted for privacy]' },
   // IP addresses (might be sensitive in some contexts)
   { pattern: /\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b/g, replacement: "[Redacted IP]" },
+  { pattern: /(?<![A-F0-9:])(?:[A-F0-9]{1,4}:){2,7}[A-F0-9]{1,4}(?![A-F0-9:])/gi, replacement: "[Redacted IP]" },
+  { pattern: /(?<![A-F0-9:])(?:(?:[A-F0-9]{1,4}:){1,7}:|::(?:[A-F0-9]{1,4}:){0,6})(?:[A-F0-9]{1,4})?(?![A-F0-9:])/gi, replacement: "[Redacted IP]" },
   // Device IDs, client IDs (UUID-like patterns)
   { pattern: /device[_-]?id["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, replacement: 'device_id: [Redacted for privacy]' },
   { pattern: /client[_-]?id["']?\s*[:=]\s*["']?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, replacement: 'client_id: [Redacted for privacy]' },
@@ -58,7 +87,27 @@ const SENSITIVE_PATTERNS = [
   { pattern: /code["']?\s*[:=]\s*["']?[a-zA-Z0-9_-]{20,}/gi, replacement: 'code: [Redacted for privacy]' },
   // Peer names/IDs in signaling
   { pattern: /peer[_-]?name["']?\s*[:=]\s*["']?peer-\d+/gi, replacement: 'peer_name: [Redacted for privacy]' },
+  // UUIDs and user-home paths can appear without a descriptive key.
+  { pattern: /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi, replacement: "[Redacted ID]" },
+  { pattern: /([/\\](?:Users|home)[/\\])[^/\\\s"']+/g, replacement: "$1[Redacted]" },
 ];
+
+function serializeLogValue(value: unknown): string {
+  try {
+    const serialized = typeof value === "string"
+      ? value
+      : typeof value === "object" && value !== null
+        ? JSON.stringify(value)
+        : String(value);
+    const singleLine = serialized.replace(/\s+/g, " ").trim();
+    if (singleLine.length <= MAX_CONTEXT_VALUE_CHARACTERS) {
+      return singleLine;
+    }
+    return `${singleLine.slice(0, MAX_CONTEXT_VALUE_CHARACTERS)}... [truncated ${singleLine.length - MAX_CONTEXT_VALUE_CHARACTERS} chars]`;
+  } catch {
+    return "[Unserializable value]";
+  }
+}
 
 /**
  * Redact sensitive information from a string
@@ -107,50 +156,57 @@ export function createRedactedLogExport(entries: LogEntry[]): string {
   return lines.join("\n");
 }
 
-/**
- * Format a structured log entry as JSON string
- */
-export function formatStructuredLogEntry(entry: StructuredLogEntry): string {
-  return JSON.stringify(entry);
+export function isTerminalBrokenWriteError(
+  error: unknown,
+  stream?: Pick<ConsoleOutputStream, "destroyed" | "writable" | "writableEnded">,
+): boolean {
+  if (!error || (typeof error !== "object" && typeof error !== "function")) {
+    return false;
+  }
+
+  const code = "code" in error && typeof error.code === "string" ? error.code : "";
+  if (BROKEN_WRITE_ERROR_CODES.has(code)) {
+    return true;
+  }
+
+  if (!stream?.destroyed && stream?.writable !== false && !stream?.writableEnded) {
+    return false;
+  }
+
+  const message = "message" in error && typeof error.message === "string" ? error.message : "";
+  return /broken pipe|destroyed stream|stream (?:was )?destroyed|write after end|write.*(?:closed|ended|stream)/i.test(message);
+}
+
+function getProcessOutputStreams(): ConsoleOutputStreams {
+  const runtimeProcess = (globalThis as {
+    process?: ConsoleOutputStreams;
+  }).process;
+  return {
+    stdout: runtimeProcess?.stdout,
+    stderr: runtimeProcess?.stderr,
+  };
 }
 
 /**
- * Logger class that captures console output with optional structured context
+ * Logger class that captures console output
  */
 export class LogCapture {
-  private static fileLogRotator: { write(entry: LogEntry | StructuredLogEntry): void } | null = null;
-
-  static setFileLogRotator(rotator: { write(entry: LogEntry | StructuredLogEntry): void } | null): void {
-    LogCapture.fileLogRotator = rotator;
-  }
-
   private entries: LogEntry[] = [];
+  private retainedContext = new Map<string, RetainedLogContext>();
+  private previousRunSnapshot: PreviousLogSnapshot | null = null;
+  private revision = 0;
   private originalConsole: Partial<typeof console> | null = null;
+  private streamErrorListeners: Array<{
+    stream: ConsoleOutputStream;
+    listener: (error: unknown) => void;
+  }> = [];
   private processName: string;
-  private moduleContext: string = "";
-  private functionContext: string = "";
-  private sessionIdContext: string = "";
 
-  constructor(processName: string) {
+  constructor(
+    processName: string,
+    private readonly outputStreams: ConsoleOutputStreams = getProcessOutputStreams(),
+  ) {
     this.processName = processName;
-  }
-
-  setModuleContext(module: string): void {
-    this.moduleContext = module;
-  }
-
-  setFunctionContext(func: string): void {
-    this.functionContext = func;
-  }
-
-  setSessionId(sessionId: string): void {
-    this.sessionIdContext = sessionId;
-  }
-
-  clearContext(): void {
-    this.moduleContext = "";
-    this.functionContext = "";
-    this.sessionIdContext = "";
   }
 
   /**
@@ -161,17 +217,11 @@ export class LogCapture {
   }
 
   /**
-   * Get structured entries
-   */
-  getStructuredEntries(): StructuredLogEntry[] {
-    return this.entries.map((e) => this.toStructured(e));
-  }
-
-  /**
    * Clear all log entries
    */
   clear(): void {
     this.entries = [];
+    this.revision += 1;
   }
 
   /**
@@ -181,36 +231,55 @@ export class LogCapture {
     return this.entries.length;
   }
 
-  private toStructured(entry: LogEntry): StructuredLogEntry {
-    return {
-      ...entry,
-      module: this.moduleContext || undefined,
-      function: this.functionContext || undefined,
-      sessionId: this.sessionIdContext || undefined,
-    };
+  getRevision(): number {
+    return this.revision;
+  }
+
+  /**
+   * Keep the latest bounded state for a diagnostic concern. Replacing rather
+   * than merging makes ownership explicit and prevents stale fields from
+   * surviving when a module changes what it reports.
+   */
+  setContext(section: string, values: Record<string, unknown>): void {
+    const normalizedSection = section.trim().replace(/[^a-zA-Z0-9_.-]+/g, "-");
+    if (!normalizedSection) {
+      return;
+    }
+
+    const boundedValues = Object.fromEntries(
+      Object.entries(values).slice(0, MAX_CONTEXT_FIELDS),
+    );
+    if (!this.retainedContext.has(normalizedSection) && this.retainedContext.size >= MAX_CONTEXT_SECTIONS) {
+      const oldestSection = this.retainedContext.keys().next().value;
+      if (typeof oldestSection === "string") {
+        this.retainedContext.delete(oldestSection);
+      }
+    }
+    this.retainedContext.set(normalizedSection, {
+      updatedAt: Date.now(),
+      values: boundedValues,
+    });
+    this.revision += 1;
+  }
+
+  setPreviousRunSnapshot(snapshot: PreviousLogSnapshot | null): void {
+    this.previousRunSnapshot = snapshot;
   }
 
   /**
    * Add a log entry directly
    */
   addEntry(level: LogEntry["level"], prefix: string, message: string, args: unknown[]): void {
-    const entry: StructuredLogEntry = {
+    const entry: LogEntry = {
       timestamp: Date.now(),
       level,
       prefix,
       message,
       args,
-      module: this.moduleContext || undefined,
-      function: this.functionContext || undefined,
-      sessionId: this.sessionIdContext || undefined,
     };
 
     this.entries.push(entry);
-
-    // Write to file rotator if available
-    if (LogCapture.fileLogRotator) {
-      void LogCapture.fileLogRotator.write(entry);
-    }
+    this.revision += 1;
 
     // Keep log size bounded
     if (this.entries.length > MAX_LOG_ENTRIES) {
@@ -233,6 +302,7 @@ export class LogCapture {
       info: console.info,
       debug: console.debug,
     };
+    this.installStreamErrorHandlers();
 
     // Extract prefix from first argument if it's a string like "[Module] message"
     const extractPrefix = (args: unknown[]): { prefix: string; message: string; rest: unknown[] } => {
@@ -253,35 +323,82 @@ export class LogCapture {
       };
     };
 
+    const forward = (level: LogEntry["level"], args: unknown[]): void => {
+      const method = this.originalConsole?.[level];
+      if (!method) {
+        return;
+      }
+
+      const stream = level === "error" || level === "warn"
+        ? this.outputStreams.stderr
+        : this.outputStreams.stdout;
+      try {
+        method.apply(console, args);
+      } catch (error) {
+        if (!isTerminalBrokenWriteError(error, stream)) {
+          throw error;
+        }
+      }
+    };
+
     console.log = (...args: unknown[]) => {
       const { prefix, message, rest } = extractPrefix(args);
       this.addEntry("log", prefix, message, rest);
-      this.originalConsole?.log?.apply(console, args);
+      forward("log", args);
     };
 
     console.error = (...args: unknown[]) => {
       const { prefix, message, rest } = extractPrefix(args);
       this.addEntry("error", prefix, message, rest);
-      this.originalConsole?.error?.apply(console, args);
+      forward("error", args);
     };
 
     console.warn = (...args: unknown[]) => {
       const { prefix, message, rest } = extractPrefix(args);
       this.addEntry("warn", prefix, message, rest);
-      this.originalConsole?.warn?.apply(console, args);
+      forward("warn", args);
     };
 
     console.info = (...args: unknown[]) => {
       const { prefix, message, rest } = extractPrefix(args);
       this.addEntry("info", prefix, message, rest);
-      this.originalConsole?.info?.apply(console, args);
+      forward("info", args);
     };
 
     console.debug = (...args: unknown[]) => {
       const { prefix, message, rest } = extractPrefix(args);
       this.addEntry("debug", prefix, message, rest);
-      this.originalConsole?.debug?.apply(console, args);
+      forward("debug", args);
     };
+  }
+
+  private installStreamErrorHandlers(): void {
+    const streams = new Set(
+      [this.outputStreams.stdout, this.outputStreams.stderr].filter(
+        (stream): stream is ConsoleOutputStream => Boolean(stream),
+      ),
+    );
+
+    for (const stream of streams) {
+      if (!stream.on) {
+        continue;
+      }
+
+      const listener = (error: unknown): void => {
+        if (isTerminalBrokenWriteError(error, stream)) {
+          return;
+        }
+
+        const otherErrorListeners = stream.listeners?.("error").filter(
+          (candidate) => candidate !== listener,
+        );
+        if (!otherErrorListeners || otherErrorListeners.length === 0) {
+          throw error;
+        }
+      };
+      stream.on("error", listener);
+      this.streamErrorListeners.push({ stream, listener });
+    }
   }
 
   /**
@@ -294,6 +411,10 @@ export class LogCapture {
       if (this.originalConsole.warn) console.warn = this.originalConsole.warn;
       if (this.originalConsole.info) console.info = this.originalConsole.info;
       if (this.originalConsole.debug) console.debug = this.originalConsole.debug;
+      for (const { stream, listener } of this.streamErrorListeners) {
+        stream.removeListener?.("error", listener);
+      }
+      this.streamErrorListeners = [];
       this.originalConsole = null;
     }
   }
@@ -301,10 +422,46 @@ export class LogCapture {
   /**
    * Export logs as redacted text
    */
-  exportRedacted(): string {
-    const header = `OpenNOW Logs Export\nGenerated: ${new Date().toISOString()}\nSource: ${this.processName}\nTotal Entries: ${this.entries.length}\n${"=".repeat(60)}\n\n`;
-    const redactedLogs = createRedactedLogExport(this.entries);
-    return header + redactedLogs;
+  exportCurrentRedacted(entryLimit = MAX_LOG_ENTRIES): string {
+    const boundedEntryLimit = Math.max(0, Math.min(MAX_LOG_ENTRIES, Math.floor(entryLimit)));
+    const exportedEntries = boundedEntryLimit === 0 ? [] : this.entries.slice(-boundedEntryLimit);
+    const contextLines: string[] = [];
+    for (const [section, context] of [...this.retainedContext.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+      contextLines.push(`context.${section}.updatedAt=${new Date(context.updatedAt).toISOString()}`);
+      for (const [key, value] of Object.entries(context.values).sort(([left], [right]) => left.localeCompare(right))) {
+        contextLines.push(`context.${section}.${key}=${serializeLogValue(value)}`);
+      }
+    }
+
+    const header = [
+      "OpenNOW Desktop diagnostics",
+      `generatedAt=${new Date().toISOString()}`,
+      `source=${this.processName}`,
+      `context.count=${this.retainedContext.size} max=${MAX_CONTEXT_SECTIONS}`,
+      ...contextLines,
+      `events.count=${exportedEntries.length} max=${MAX_LOG_ENTRIES}`,
+      ...(exportedEntries.length < this.entries.length
+        ? [`events.omittedEarlier=${this.entries.length - exportedEntries.length}`]
+        : []),
+    ].join("\n");
+    const redactedLogs = createRedactedLogExport(exportedEntries);
+    return redactSensitiveData(`${header}\n${redactedLogs}`.trimEnd());
+  }
+
+  exportRedacted(includePreviousRun = true): string {
+    const current = this.exportCurrentRedacted();
+    if (!includePreviousRun || !this.previousRunSnapshot) {
+      return current;
+    }
+    return [
+      current,
+      "",
+      "previousAppRun.diagnostics:",
+      `previousAppRun.capturedAt=${new Date(this.previousRunSnapshot.capturedAt).toISOString()}`,
+      "----- BEGIN PREVIOUS APP RUN -----",
+      redactSensitiveData(this.previousRunSnapshot.text.trimEnd()),
+      "----- END PREVIOUS APP RUN -----",
+    ].join("\n");
   }
 
   /**
@@ -315,6 +472,20 @@ export class LogCapture {
       source: this.processName,
       generatedAt: Date.now(),
       entryCount: this.entries.length,
+      context: Object.fromEntries(
+        [...this.retainedContext.entries()].map(([section, context]) => [
+          section,
+          {
+            updatedAt: context.updatedAt,
+            values: Object.fromEntries(
+              Object.entries(context.values).map(([key, value]) => [
+                key,
+                redactSensitiveData(serializeLogValue(value)),
+              ]),
+            ),
+          },
+        ]),
+      ),
       entries: this.entries.map(entry => ({
         ...entry,
         // Redact sensitive data in messages and args
@@ -333,8 +504,14 @@ export class LogCapture {
           return arg;
         }),
       })),
+      ...(this.previousRunSnapshot ? {
+        previousAppRun: {
+          capturedAt: this.previousRunSnapshot.capturedAt,
+          text: this.previousRunSnapshot.text,
+        },
+      } : {}),
     };
-    return JSON.stringify(exportData, null, 2);
+    return redactSensitiveData(JSON.stringify(exportData, null, 2));
   }
 }
 
@@ -357,6 +534,11 @@ export function initLogCapture(processName: string): LogCapture {
  */
 export function getLogCapture(): LogCapture | null {
   return globalLogCapture;
+}
+
+/** Retain the latest diagnostic state in the current process log export. */
+export function setLogContext(section: string, values: Record<string, unknown>): void {
+  globalLogCapture?.setContext(section, values);
 }
 
 /**

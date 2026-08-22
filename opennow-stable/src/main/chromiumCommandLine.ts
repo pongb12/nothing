@@ -12,7 +12,6 @@ export interface BootstrapChromiumPreferences {
   decoderPreference: VideoAccelerationPreference;
   encoderPreference: VideoAccelerationPreference;
   steamControllerCompatibilityMode: boolean;
-  disableFullscreenOptimizations: boolean;
 }
 
 export function normalizeBootstrapChromiumPreferences(raw: unknown): BootstrapChromiumPreferences {
@@ -20,7 +19,6 @@ export function normalizeBootstrapChromiumPreferences(raw: unknown): BootstrapCh
     decoderPreference: "auto",
     encoderPreference: "auto",
     steamControllerCompatibilityMode: false,
-    disableFullscreenOptimizations: false,
   };
   if (!raw || typeof raw !== "object") {
     return defaults;
@@ -35,7 +33,6 @@ export function normalizeBootstrapChromiumPreferences(raw: unknown): BootstrapCh
       ? parsed.encoderPreference
       : defaults.encoderPreference,
     steamControllerCompatibilityMode: parsed.steamControllerCompatibilityMode === true,
-    disableFullscreenOptimizations: parsed.disableFullscreenOptimizations === true,
   };
 }
 
@@ -45,25 +42,15 @@ export function buildChromiumCommandLine(
   arch: NodeJS.Architecture,
 ): VideoAccelerationCommandLine {
   const commandLine = buildVideoAccelerationCommandLine(preferences, platform, arch);
-
-  let extraSwitches: Record<string, string | true> = {};
-  if (preferences.disableFullscreenOptimizations) {
-    extraSwitches = { ...extraSwitches, "disable-fullscreen-optimizations": true };
-  }
-
-  if (platform === "darwin" && preferences.steamControllerCompatibilityMode) {
-    return {
-      ...commandLine,
-      disableFeatures: [
-        ...commandLine.disableFeatures,
-        MAC_STEAM_CONTROLLER_COMPATIBILITY_DISABLED_FEATURE,
-      ],
-      switches: { ...commandLine.switches, ...extraSwitches },
-    };
+  if (platform !== "darwin" || !preferences.steamControllerCompatibilityMode) {
+    return commandLine;
   }
 
   return {
     ...commandLine,
-    switches: { ...commandLine.switches, ...extraSwitches },
+    disableFeatures: [
+      ...commandLine.disableFeatures,
+      MAC_STEAM_CONTROLLER_COMPATIBILITY_DISABLED_FEATURE,
+    ],
   };
 }

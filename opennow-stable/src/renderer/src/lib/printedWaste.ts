@@ -22,3 +22,14 @@ export function hasAnyEligiblePrintedWasteZone(
     isStandardPrintedWasteZone(zoneId) && mapping[zoneId]?.nuked !== true
   ));
 }
+
+/** Zone IDs flagged as decommissioned by PrintedWaste metadata. */
+export function collectNukedZoneIds(mapping: PrintedWasteServerMapping): Set<string> {
+  const nuked = new Set<string>();
+  for (const [zoneId, meta] of Object.entries(mapping)) {
+    if (isStandardPrintedWasteZone(zoneId) && meta.nuked === true) {
+      nuked.add(zoneId);
+    }
+  }
+  return nuked;
+}

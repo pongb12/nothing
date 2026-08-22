@@ -63,28 +63,3 @@ export function parseSerializedSessionErrorTransport(message: string): Serialize
     return null;
   }
 }
-
-export type ActionType = "switch_region" | "lower_resolution" | "disable_native_streamer";
-
-export interface LaunchErrorEnvelope {
-  message: string;
-  actionLabel: string;
-  actionType: ActionType;
-  originalError?: SessionErrorInfo;
-}
-
-export function toLaunchErrorEnvelope(info: SessionErrorInfo, actionType?: ActionType): LaunchErrorEnvelope {
-  const resolvedActionType: ActionType = actionType ?? "switch_region";
-  const actionLabels: Record<ActionType, string> = {
-    "switch_region": "Switch region",
-    "lower_resolution": "Lower resolution",
-    "disable_native_streamer": "Disable native streamer",
-  };
-
-  return {
-    message: info.description,
-    actionLabel: actionLabels[resolvedActionType],
-    actionType: resolvedActionType,
-    originalError: info,
-  };
-}

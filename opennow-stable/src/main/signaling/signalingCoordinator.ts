@@ -13,13 +13,14 @@ import type {
   Settings,
   SignalingConnectRequest,
 } from "@shared/gfn";
-import { GfnSignalingClient } from "../gfn/signaling";
+import { streamDiagnosticId } from "@shared/gfn";
+import { setLogContext } from "@shared/logger";
+import { GfnSignalingClient } from "../platforms/gfn/signaling";
 import { NativeStreamerManager } from "../nativeStreamer/manager";
 import { normalizeNativeInputPacket } from "../nativeStreamer/input";
 import { normalizeNativeRenderSurface } from "../nativeStreamer/surface";
 import { getNativeCloudGsyncCapabilities } from "../nativeCloudGsync";
 import type { SettingsManager } from "../settings";
-import { reconnectWithBackoff } from "../session/sessionLifecycle";
 
 export interface SignalingCoordinatorDeps {
   ipcMain: IpcMain;
@@ -34,11 +35,21 @@ export class SignalingCoordinator {
   private nativeStreamerManager: NativeStreamerManager | null = null;
   private nativeStreamerContext: NativeStreamerSessionContext | null = null;
   private nativeStreamerFallbackSessionId: string | null = null;
-  private lastOfferSdp: string | null = null;
-  private savedReconnectPayload: SignalingConnectRequest | null = null;
-  private reconnectInProgress = false;
+  private nativeSoftwareRetrySessionId: string | null = null;
+  private lastSignalingPayload: SignalingConnectRequest | null = null;
+  private sessionDiagnosticState: Record<string, unknown> = {
+    phase: "idle",
+  };
 
   constructor(private readonly deps: SignalingCoordinatorDeps) {}
+
+  private retainSessionState(values: Record<string, unknown>): void {
+    this.sessionDiagnosticState = {
+      ...this.sessionDiagnosticState,
+      ...values,
+    };
+    setLogContext("session.latest", this.sessionDiagnosticState);
+  }
 
   registerIpcHandlers(): void {
     const { ipcMain } = this.deps;
@@ -52,10 +63,6 @@ export class SignalingCoordinator {
 
     ipcMain.handle(IPC_CHANNELS.DISCONNECT_SIGNALING, async (): Promise<void> => {
       await this.disconnectSignaling();
-    });
-
-    ipcMain.handle(IPC_CHANNELS.RECONNECT_SIGNALING, async (): Promise<boolean> => {
-      return this.reconnect();
     });
 
     ipcMain.handle(
@@ -178,50 +185,26 @@ export class SignalingCoordinator {
     });
   }
 
-  canReconnect(): boolean {
-    return this.savedReconnectPayload !== null && !this.reconnectInProgress;
-  }
-
-  async reconnect(): Promise<boolean> {
-    const saved = this.savedReconnectPayload;
-    if (!saved) return false;
-    if (this.reconnectInProgress) return false;
-
-    this.reconnectInProgress = true;
-    try {
-      const result = await reconnectWithBackoff(async () => {
-        await this.connectSignaling(saved);
-      });
-
-      if (result) {
-        this.savedReconnectPayload = null;
-      } else {
-        this.emitToRenderer({
-          type: "error",
-          message: "Signaling reconnect failed after multiple attempts",
-        });
-      }
-
-      return result;
-    } finally {
-      this.reconnectInProgress = false;
-    }
-  }
-
   disconnectForShutdown(options: {
     emitDisconnectEvent: boolean;
     reason: string;
   }): void {
+    this.retainSessionState({
+      phase: "shutdown",
+      stopReason: options.reason,
+    });
     if (options.emitDisconnectEvent) {
       this.signalingClient?.disconnect();
     }
     this.signalingClient = null;
     this.signalingClientKey = null;
-    this.savedReconnectPayload = null;
+    this.nativeStreamerManager?.setVideoBackendOverride(null);
     this.nativeStreamerManager?.dispose(options.reason);
     this.nativeStreamerManager = null;
     this.nativeStreamerContext = null;
     this.nativeStreamerFallbackSessionId = null;
+    this.nativeSoftwareRetrySessionId = null;
+    this.lastSignalingPayload = null;
   }
 
   stopNativeStreamer(reason: string): void {
@@ -231,6 +214,9 @@ export class SignalingCoordinator {
   resetNativeStreamerContext(): void {
     this.nativeStreamerContext = null;
     this.nativeStreamerFallbackSessionId = null;
+    this.nativeSoftwareRetrySessionId = null;
+    this.lastSignalingPayload = null;
+    this.nativeStreamerManager?.setVideoBackendOverride(null);
   }
 
   nativeStreamerHasActiveSession(): boolean {
@@ -266,7 +252,8 @@ export class SignalingCoordinator {
       key === "nativeStreamerExecutablePath" ||
       key === "nativeCloudGsyncMode" ||
       key === "nativeD3dFullscreenMode" ||
-      key === "nativeExternalRenderer"
+      key === "nativeExternalRenderer" ||
+      key === "transportMode"
     ) {
       this.stopNativeStreamer(
         key === "nativeStreamerBackend"
@@ -279,11 +266,15 @@ export class SignalingCoordinator {
                 ? "native D3D fullscreen mode changed"
                 : key === "nativeExternalRenderer"
                   ? "native external renderer setting changed"
-                  : "native streamer disabled",
+                  : key === "transportMode"
+                    ? "native transport mode changed"
+                    : "native streamer disabled",
       );
       this.resetNativeStreamerContext();
     }
     if (key === "nativeVideoBackend") {
+      this.nativeSoftwareRetrySessionId = null;
+      this.nativeStreamerManager?.setVideoBackendOverride(null);
       if (this.nativeStreamerHasActiveSession()) {
         console.log(
           "[NativeStreamer] Native video backend changed; active session will keep its current backend until the next native streamer restart.",
@@ -298,17 +289,48 @@ export class SignalingCoordinator {
   }
 
   private async connectSignaling(payload: SignalingConnectRequest): Promise<void> {
+    if (
+      this.lastSignalingPayload
+      && this.lastSignalingPayload.sessionId !== payload.sessionId
+    ) {
+      this.nativeSoftwareRetrySessionId = null;
+      this.nativeStreamerManager?.setVideoBackendOverride(null);
+    }
+    this.lastSignalingPayload = payload;
     const nextKey = `${payload.sessionId}|${payload.signalingServer}|${payload.signalingUrl ?? ""}`;
     this.nativeStreamerContext = payload.nativeStreamer ?? null;
     this.nativeStreamerFallbackSessionId = null;
+    const nativeContext = this.nativeStreamerContext;
+    this.retainSessionState({
+      streamKey: streamDiagnosticId(payload.sessionId),
+      phase: "signaling-connect",
+      appId: nativeContext?.session.appId ?? "unknown",
+      sessionStatus: nativeContext?.session.status ?? "unknown",
+      queuePosition: nativeContext?.session.queuePosition ?? 0,
+      seatSetupStep: nativeContext?.session.seatSetupStep ?? 0,
+      zone: nativeContext?.session.zone ?? "unknown",
+      serverLocation: nativeContext?.session.serverLocation ?? "unknown",
+      serverGpuType: nativeContext?.session.gpuType ?? "unknown",
+      streamer: nativeContext ? "native" : "web",
+      requestedResolution: nativeContext?.settings.resolution ?? "renderer-owned",
+      requestedFps: nativeContext?.settings.fps ?? "renderer-owned",
+      requestedCodec: nativeContext?.settings.codec ?? "renderer-owned",
+      negotiatedResolution: nativeContext?.session.negotiatedStreamProfile?.resolution ?? "unknown",
+      negotiatedFps: nativeContext?.session.negotiatedStreamProfile?.fps ?? "unknown",
+      negotiatedCodec: nativeContext?.session.negotiatedStreamProfile?.codec ?? "unknown",
+      transportMode: nativeContext?.settings.transportMode ?? "webrtc",
+      connectedAt: new Date().toISOString(),
+    });
     if (this.nativeStreamerContext) {
       console.log(
         "[NativeStreamer] Signaling connect context:",
         JSON.stringify({
-          sessionId: this.nativeStreamerContext.session.sessionId,
+          streamKey: streamDiagnosticId(this.nativeStreamerContext.session.sessionId),
           resolution: this.nativeStreamerContext.settings.resolution,
           fps: this.nativeStreamerContext.settings.fps,
           codec: this.nativeStreamerContext.settings.codec,
+          transportMode: this.nativeStreamerContext.settings.transportMode ?? "webrtc",
+          rtspsEndpoints: this.nativeStreamerContext.session.rtspsEndpoints ?? [],
           negotiatedStreamProfile:
             this.nativeStreamerContext.session.negotiatedStreamProfile,
           requestedStreamingFeatures:
@@ -341,7 +363,12 @@ export class SignalingCoordinator {
     this.signalingClient.onEvent((event) => this.routeSignalingEvent(event));
     try {
       await this.signalingClient.connect();
+      this.retainSessionState({ phase: "signaling-connected" });
     } catch (error) {
+      this.retainSessionState({
+        phase: "signaling-connect-failed",
+        lastError: error instanceof Error ? error.message : String(error),
+      });
       await this.nativeStreamerManager
         ?.stop("signaling connect failed")
         .catch(() => undefined);
@@ -352,18 +379,41 @@ export class SignalingCoordinator {
   }
 
   private async disconnectSignaling(): Promise<void> {
+    this.retainSessionState({
+      phase: "disconnecting",
+      stopReason: "renderer signaling disconnect",
+    });
     await this.nativeStreamerManager?.stop("signaling disconnect");
+    this.nativeStreamerManager?.setVideoBackendOverride(null);
     this.nativeStreamerContext = null;
     this.nativeStreamerFallbackSessionId = null;
+    this.nativeSoftwareRetrySessionId = null;
+    this.lastSignalingPayload = null;
     this.signalingClient?.disconnect();
     this.signalingClient = null;
     this.signalingClientKey = null;
-    this.savedReconnectPayload = null;
+    this.retainSessionState({ phase: "disconnected" });
   }
 
   private emitToRenderer(event: MainToRendererSignalingEvent): void {
     const mainWindow = this.deps.getMainWindow();
     if (mainWindow && !mainWindow.isDestroyed()) {
+      if (event.type === "native-stream-stats") {
+        const serverGpuType = event.stats.serverGpuType?.trim()
+          || this.nativeStreamerContext?.session.gpuType?.trim()
+          || undefined;
+        const serverLocation = event.stats.serverLocation?.trim()
+          || this.nativeStreamerContext?.session.serverLocation?.trim()
+          || undefined;
+        event = {
+          ...event,
+          stats: {
+            ...event.stats,
+            serverGpuType,
+            serverLocation,
+          },
+        };
+      }
       mainWindow.webContents.send(IPC_CHANNELS.SIGNALING_EVENT, event);
     }
   }
@@ -380,14 +430,9 @@ export class SignalingCoordinator {
         this.deps.settingsManager?.get("nativeCloudGsyncMode") ?? "auto",
       getD3dFullscreenMode: () =>
         this.deps.settingsManager?.get("nativeD3dFullscreenMode") ?? "auto",
-      getExternalRendererEnabled: () => true,
-      emit: (event) => {
-        if (event.type === "native-streamer-crashed") {
-          this.handleNativeStreamerCrash(event.reason, event.queuedRemoteIce);
-          return;
-        }
-        this.emitToRenderer(event);
-      },
+      getExternalRendererEnabled: () =>
+        this.deps.settingsManager?.get("nativeExternalRenderer") ?? false,
+      emit: (event) => this.emitToRenderer(event),
       sendAnswer: async (payload) => {
         if (!this.signalingClient) {
           throw new Error("Signaling is not connected");
@@ -406,8 +451,58 @@ export class SignalingCoordinator {
         }
         await this.signalingClient.requestKeyframe(payload);
       },
+      retryWithSoftwareDecoder: (message) => {
+        void this.retryNativeWithSoftwareDecoder(message);
+      },
     });
     return this.nativeStreamerManager;
+  }
+
+  private async retryNativeWithSoftwareDecoder(message: string): Promise<void> {
+    const context = this.nativeStreamerContext;
+    const payload = this.lastSignalingPayload;
+    const manager = this.nativeStreamerManager;
+    if (!context || !payload || !manager) {
+      this.emitToRenderer({
+        type: "error",
+        message: `Native software decoder recovery could not start: ${message}`,
+      });
+      return;
+    }
+
+    const sessionId = context.session.sessionId;
+    if (
+      this.nativeSoftwareRetrySessionId === sessionId
+      || this.deps.settingsManager.get("nativeVideoBackend") === "software"
+    ) {
+      this.emitToRenderer({
+        type: "error",
+        message: `Native software decoder failed to produce video: ${message}`,
+      });
+      return;
+    }
+
+    this.nativeSoftwareRetrySessionId = sessionId;
+    manager.setVideoBackendOverride("software");
+    this.emitToRenderer({
+      type: "log",
+      message: "Native hardware decoding produced no frames; reconnecting once with the native software decoder.",
+    });
+
+    this.signalingClient?.disconnect();
+    this.signalingClient = null;
+    this.signalingClientKey = null;
+    await manager.stop("retrying native video with software decoding").catch(() => undefined);
+
+    try {
+      await this.connectSignaling(payload);
+    } catch (error) {
+      const recoveryMessage = error instanceof Error ? error.message : String(error);
+      this.emitToRenderer({
+        type: "error",
+        message: `Native software decoder recovery failed: ${recoveryMessage}`,
+      });
+    }
   }
 
   private isNativeStreamerSelected(): boolean {
@@ -416,19 +511,10 @@ export class SignalingCoordinator {
 
   private routeSignalingEvent(event: MainToRendererSignalingEvent): void {
     if (event.type === "disconnected") {
-      if (this.signalingClientKey && !this.reconnectInProgress) {
-        const [sessionId, signalingServer, signalingUrl] = this.signalingClientKey.split("|");
-        this.savedReconnectPayload = {
-          sessionId,
-          signalingServer,
-          signalingUrl: signalingUrl || undefined,
-          nativeStreamer: this.nativeStreamerContext ?? undefined,
-        };
-        this.signalingClient?.disconnect();
-        this.signalingClient = null;
-        this.signalingClientKey = null;
-        void this.reconnect();
-      }
+      this.retainSessionState({
+        phase: "remote-disconnected",
+        stopReason: event.reason,
+      });
       void this.nativeStreamerManager?.stop(
         `signaling disconnected: ${event.reason}`,
       );
@@ -472,12 +558,16 @@ export class SignalingCoordinator {
     sdp: string,
     context: NativeStreamerSessionContext,
   ): Promise<void> {
-    this.lastOfferSdp = sdp;
     try {
       await this.getNativeStreamerManager().handleOffer(sdp, context);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn("[NativeStreamer] Falling back to web streamer:", message);
+      this.retainSessionState({
+        streamer: "web-fallback",
+        phase: "native-fallback",
+        lastError: message,
+      });
       this.nativeStreamerFallbackSessionId = context.session.sessionId;
       const queuedRemoteIce =
         this.nativeStreamerManager?.drainQueuedRemoteIce(
@@ -511,34 +601,6 @@ export class SignalingCoordinator {
     }
   }
 
-  private handleNativeStreamerCrash(
-    reason: string,
-    queuedRemoteIce: IceCandidatePayload[],
-  ): void {
-    const context = this.nativeStreamerContext;
-    if (!context || this.nativeStreamerFallbackSessionId === context.session.sessionId) {
-      return;
-    }
-
-    console.warn(
-      `[NativeStreamer] Crash detected mid-session: ${reason}. Falling back to Chromium WebRTC.`,
-    );
-    this.nativeStreamerFallbackSessionId = context.session.sessionId;
-
-    this.emitToRenderer({
-      type: "error",
-      message: `Native streamer crashed: ${reason}. Falling back to web streamer.`,
-    });
-
-    if (this.lastOfferSdp) {
-      this.emitToRenderer({ type: "offer", sdp: this.lastOfferSdp });
-    }
-
-    for (const candidate of queuedRemoteIce) {
-      this.emitToRenderer({ type: "remote-ice", candidate });
-    }
-  }
-
   private async prepareNativeStreamerBeforeSignaling(): Promise<void> {
     const context = this.nativeStreamerContext;
     if (!this.isNativeStreamerSelected() || !context) {
@@ -557,6 +619,11 @@ export class SignalingCoordinator {
         "[NativeStreamer] Pre-attach startup failed; falling back to web streamer:",
         message,
       );
+      this.retainSessionState({
+        streamer: "web-fallback",
+        phase: "native-pre-attach-fallback",
+        lastError: message,
+      });
       this.nativeStreamerFallbackSessionId = context.session.sessionId;
       await this.nativeStreamerManager
         ?.stop("native streamer pre-attach fallback")
