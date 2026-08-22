@@ -23,7 +23,7 @@ import {
   getStatusPulseMotion,
   surfaceRevealTransition,
 } from "./MotionProvider";
-import { useTranslation } from "../i18n";
+import { t, useTranslation } from "../i18n";
 
 function getLagReasonTranslationKey(reason: StreamLagReason): string {
   switch (reason) {
@@ -40,6 +40,16 @@ function getLagReasonTranslationKey(reason: StreamLagReason): string {
     default:
       return "stream.stats.lagReasonUnknown";
   }
+}
+
+const LAG_DETAIL_TRANSLATION_KEYS: Record<string, string> = {
+  "Waiting for stream stats": "stream.stats.lagDetailWaiting",
+  "Native video transition detected": "stream.stats.lagDetailNativeTransition",
+};
+
+function localizeLagDetail(detail: string): string {
+  const key = LAG_DETAIL_TRANSLATION_KEYS[detail];
+  return key ? t(key) : detail;
 }
 
 export interface StreamStatsHudProps {
@@ -316,7 +326,7 @@ export function StreamStatsHud({
       lines.push(
         t("stream.stats.advancedLagSource", {
           source: t(getLagReasonTranslationKey(stats.lagReason)).toLowerCase(),
-          detail: stats.lagReasonDetail,
+          detail: localizeLagDetail(stats.lagReasonDetail),
         }),
       );
     }

@@ -1,4 +1,4 @@
-import { Activity, Users, Wifi, Cpu, Globe, Mic, Keyboard, Gamepad2, Monitor, Info, Heart } from "lucide-react";
+import { Activity, Users, Wifi, Cpu, Globe, Mic, Keyboard, Gamepad2, Monitor, Info, Heart, RefreshCcw } from "lucide-react";
 import { useMemo, type JSX } from "react";
 import { useTranslation } from "../../i18n";
 import type { SettingsNavItem, SettingsSectionId } from "./settingsTypes";
@@ -26,6 +26,7 @@ export function SettingsNav({
     { id: "input", label: t("settings.sections.input"), icon: <Keyboard /> },
     { id: "console", label: t("settings.sections.console"), icon: <Gamepad2 /> },
     { id: "interface", label: t("settings.sections.interface"), icon: <Monitor /> },
+    { id: "auto-connect", label: t("settings.sections.autoConnect"), icon: <RefreshCcw /> },
     { id: "about", label: t("settings.sections.about"), icon: <Info /> },
     { id: "thanks", label: t("settings.sections.thanks"), icon: <Heart /> },
   ], [t, locale]);

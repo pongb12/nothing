@@ -17,6 +17,7 @@ import {
   resolveSupportedStreamCodecs,
 } from "../../lib/codecDiagnostics";
 import { chooseAccountLinked, getEpicOwnershipLaunchError } from "../../lib/launchOwnership";
+import { getLocale } from "../../i18n";
 import {
   defaultVariantId,
   findSessionContextForAppId,
@@ -203,7 +204,7 @@ export function useGameLaunch({
       if (launchAbortRef.current) return;
 
       if (!appId) {
-        throw new Error("Could not resolve numeric appId for this game");
+        throw new Error(t("errors.appIdResolveFailed"));
       }
 
       const numericAppId = Number(appId);
@@ -253,7 +254,7 @@ export function useGameLaunch({
             }
 
             if (otherSession) {
-              const choice = await window.openNow.showSessionConflictDialog();
+              const choice = await window.openNow.showSessionConflictDialog(getLocale());
               if (launchAbortRef.current) return;
               if (choice === "cancel") {
                 resetLaunchRuntime();

@@ -143,7 +143,7 @@ export interface OpenNowApi {
   getNativeStreamerStatus(): Promise<NativeStreamerStatus>;
   getNativeCloudGsyncCapabilities(): Promise<NativeCloudGsyncCapabilities>;
   /** Show dialog asking user how to handle session conflict */
-  showSessionConflictDialog(): Promise<SessionConflictChoice>;
+  showSessionConflictDialog(locale?: string): Promise<SessionConflictChoice>;
   connectSignaling(input: SignalingConnectRequest): Promise<void>;
   disconnectSignaling(): Promise<void>;
   sendAnswer(input: SendAnswerRequest): Promise<void>;
@@ -176,7 +176,7 @@ export interface OpenNowApi {
   setSetting<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void>;
   getGpuInfo(): Promise<GpuBackendInfo>;
   resetSettings(): Promise<Settings>;
-  selectNativeStreamerExecutable(): Promise<string | null>;
+  selectNativeStreamerExecutable(locale?: string): Promise<string | null>;
   getMicrophonePermission(): Promise<MicrophonePermissionResult>;
   /** Export logs in redacted format */
   exportLogs(format?: "text" | "json"): Promise<string>;

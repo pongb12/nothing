@@ -114,6 +114,15 @@ export interface Settings {
   statsOverlayPosition: StatsOverlayPosition;
   /** Skip the free-tier queue server selection modal and launch with default routing */
   hideServerSelector: boolean;
+  /**
+   * Auto-session: pick the best queue server automatically (weighted ping +
+   * queue score, Vietnam daytime rule) instead of showing the selector modal.
+   */
+  autoSessionEnabled: boolean;
+  /** Automatically reconnect the stream after a signaling disconnect mid-session */
+  autoReconnectEnabled: boolean;
+  /** Maximum automatic reconnect attempts per session (clamped to 0-5) */
+  autoReconnectMaxAttempts: number;
   /** Desktop UI accent preset */
   appAccentColor: AppAccentColor;
   /** UI Theme */
@@ -316,6 +325,9 @@ export function createDefaultSettings(platform: string): Settings {
     showStatsOnLaunch: false,
     statsOverlayPosition: "bottom-left",
     hideServerSelector: false,
+    autoSessionEnabled: false,
+    autoReconnectEnabled: true,
+    autoReconnectMaxAttempts: 2,
     appAccentColor: "green",
     appTheme: "auto",
     translucentUI: false,

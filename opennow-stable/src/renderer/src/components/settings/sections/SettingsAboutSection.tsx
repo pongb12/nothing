@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type JSX } from "react";
 import type { AppUpdaterState, Settings } from "@shared/gfn";
 import { getLogCapture } from "@shared/logger";
 import { useTranslation } from "../../../i18n";
-import { formatBytes, formatUpdaterTimestamp, getUpdaterBadgeLabel } from "../settingsFormatters";
+import { formatBytes, formatUpdaterTimestamp, getUpdaterBadgeLabel, getUpdaterStateMessage } from "../settingsFormatters";
 import { MotionSpinner } from "../../MotionSpinner";
 import { SelectDropdown } from "../../ui/SelectDropdown";
 
@@ -66,6 +66,7 @@ export function SettingsAboutSection({
     ? `${formatBytes(updaterState.progress.bytesPerSecond)}/s`
     : null;
   const updaterBadgeLabel = useMemo(() => getUpdaterBadgeLabel(updaterState), [updaterState]);
+  const updaterStateMessage = useMemo(() => getUpdaterStateMessage(updaterState), [updaterState]);
   const updaterProgressAriaText = [
     t("settings.about.downloadProgress", { percent: updaterProgressPercent }),
     updaterProgressLabel,
@@ -139,8 +140,8 @@ export function SettingsAboutSection({
                 ? t("settings.about.backgroundChecksOn")
                 : t("settings.about.backgroundChecksOff")}
             </span>
-            {updaterState.message ? (
-              <span className="settings-hint settings-hint--updater-message">{updaterState.message}</span>
+            {updaterStateMessage ? (
+              <span className="settings-hint settings-hint--updater-message">{updaterStateMessage}</span>
             ) : null}
             {updaterLastCheckedLabel ? (
               <span className="settings-hint">{t("settings.about.lastChecked", { value: updaterLastCheckedLabel })}</span>
@@ -168,7 +169,7 @@ export function SettingsAboutSection({
                 });
               }}
             >
-              {updaterState.status === "checking" ? <MotionSpinner size={16} label="Checking for updates" /> : <RefreshCcw size={16} />}
+              {updaterState.status === "checking" ? <MotionSpinner size={16} label={t("settings.about.checkingForUpdates")} /> : <RefreshCcw size={16} />}
               {t("settings.about.checkForUpdates")}
             </button>
             {updaterState.status === "available" ? (

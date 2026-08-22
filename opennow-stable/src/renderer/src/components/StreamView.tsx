@@ -36,6 +36,7 @@ import {
 } from "./stream/StreamEmptyStates";
 import { StreamQuickMenu } from "./stream/quick-menu/StreamQuickMenu";
 import { MotionSpinner } from "./MotionSpinner";
+import { useTranslation } from "../i18n";
 import { isStreamPointerLocked } from "../lib/pointerLock";
 import type { StatsOverlayMode } from "../utils/streamStatsHud";
 import { RecurringReminderScheduler, shouldScheduleAntiAfkReminder } from "./stream/antiAfkReminder";
@@ -192,6 +193,7 @@ export function StreamView({
   frameInterpolation,
   onFrameInterpolationChange,
 }: StreamViewProps): JSX.Element {
+  const { t } = useTranslation();
   const [showHints, setShowHints] = useState(true);
   const [showSessionClock, setShowSessionClock] = useState(false);
   const [antiAfkToggleAck, setAntiAfkToggleAck] = useState<"on" | "off" | null>(null);
@@ -818,8 +820,8 @@ export function StreamView({
       {isConnecting && (
         <div className="sv-connect">
           <div className="sv-connect-inner">
-            <MotionSpinner className="sv-connect-spin" size={44} label="Connecting to stream" />
-            <p className="sv-connect-title">Connecting to {gameTitle}</p>
+            <MotionSpinner className="sv-connect-spin" size={44} label={t("stream.view.connectingToStream")} />
+            <p className="sv-connect-title">{t("stream.view.connectingTitle", { title: gameTitle })}</p>
             {PlatformIcon && (
               <div className="sv-connect-platform" title={platformName}>
                 <span className="sv-connect-platform-icon">
@@ -828,7 +830,7 @@ export function StreamView({
                 <span>{platformName}</span>
               </div>
             )}
-            <p className="sv-connect-sub">Setting up stream...</p>
+            <p className="sv-connect-sub">{t("stream.view.settingUpStream")}</p>
           </div>
         </div>
       )}
@@ -836,7 +838,7 @@ export function StreamView({
       {sessionCounterEnabled && !isConnecting && (
         <div
           className={`sv-session-clock${showSessionClock ? " is-visible" : ""}`}
-          title="Current gaming session elapsed time"
+          title={t("stream.view.sessionElapsedTitle")}
           aria-hidden={!showSessionClock}
         >
           <SessionElapsedIndicator startedAtMs={sessionStartedAtMs} active={isStreaming} />
@@ -846,12 +848,12 @@ export function StreamView({
       {streamWarning && !isConnecting && !exitPrompt.open && (
         <div
           className={`sv-time-warning sv-time-warning--${streamWarning.tone}`}
-          title="Session time warning"
+          title={t("stream.view.timeWarningTitle")}
         >
           <AlertTriangle size={14} />
           <span>
             {streamWarning.message}
-            {warningSeconds ? ` · ${warningSeconds} left` : ""}
+            {warningSeconds ? ` · ${t("stream.view.secondsLeft", { seconds: warningSeconds })}` : ""}
           </span>
         </div>
       )}
@@ -859,7 +861,7 @@ export function StreamView({
       {(antiAfkToggleAck || antiAfkReminderVisible) && !isConnecting && (
         <div className={`sv-afk-ack sv-afk-ack--${antiAfkToggleAck ?? "on"}`} role="status" aria-live="polite">
           <span className="sv-afk-ack-dot" aria-hidden />
-          <span>{antiAfkToggleAck === "off" ? "Anti-AFK off" : "Anti-AFK on"}</span>
+          <span>{antiAfkToggleAck === "off" ? t("stream.view.antiAfkOff") : t("stream.view.antiAfkOn")}</span>
         </div>
       )}
 
@@ -914,31 +916,31 @@ export function StreamView({
       />
 
       {exitPrompt.open && !isConnecting && typeof document !== "undefined" && createPortal(
-        <div className="sv-exit" role="dialog" aria-modal="true" aria-label="Exit stream confirmation">
+        <div className="sv-exit" role="dialog" aria-modal="true" aria-label={t("stream.view.exitDialogAria")}>
           <button
             type="button"
             className="sv-exit-backdrop"
             onClick={onCancelExit}
-            aria-label="Cancel exit"
+            aria-label={t("session.cancelExit")}
           />
           <div className="sv-exit-card">
-            <div className="sv-exit-kicker">Session Control</div>
-            <h3 className="sv-exit-title">Exit Stream?</h3>
+            <div className="sv-exit-kicker">{t("stream.view.exitKicker")}</div>
+            <h3 className="sv-exit-title">{t("session.exitStream")}</h3>
             <p className="sv-exit-text">
-              Do you really want to exit <strong>{exitPrompt.gameTitle}</strong>?
+              {t("stream.view.exitPrefix")} <strong>{exitPrompt.gameTitle}</strong>{t("stream.view.exitSuffix")}
             </p>
-            <p className="sv-exit-subtext">Your current cloud gaming session will be closed.</p>
+            <p className="sv-exit-subtext">{t("stream.view.exitSessionClosed")}</p>
             <div className="sv-exit-actions">
               <button type="button" className="sv-exit-btn sv-exit-btn-cancel" onClick={onCancelExit}>
-                Keep Playing
+                {t("stream.view.keepPlaying")}
               </button>
               <button type="button" className="sv-exit-btn sv-exit-btn-confirm" onClick={onConfirmExit}>
-                Exit Stream
+                {t("stream.view.exitStreamBtn")}
               </button>
             </div>
             <div className="sv-exit-hint">
-              <span><kbd>Enter</kbd> confirm · <kbd>Esc</kbd> cancel</span>
-              <span><kbd>A</kbd> select · <kbd>B</kbd> cancel</span>
+              <span><kbd>Enter</kbd> {t("stream.view.confirmHint")} · <kbd>Esc</kbd> {t("stream.view.cancelHint")}</span>
+              <span><kbd>A</kbd> {t("stream.view.select")} · <kbd>B</kbd> {t("stream.view.cancelHint")}</span>
             </div>
           </div>
         </div>,
@@ -950,8 +952,8 @@ export function StreamView({
         <button
           className="sv-fs"
           onClick={handleFullscreenToggle}
-          title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-          aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+          title={isFullscreen ? t("stream.view.exitFullscreen") : t("stream.view.enterFullscreen")}
+          aria-label={isFullscreen ? t("stream.view.exitFullscreen") : t("stream.view.enterFullscreen")}
         >
           {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
@@ -962,8 +964,8 @@ export function StreamView({
         <button
           className="sv-end"
           onClick={onEndSession}
-          title="End session"
-          aria-label="End session"
+          title={t("session.endSession")}
+          aria-label={t("session.endSession")}
         >
           <LogOut size={18} />
         </button>
@@ -972,12 +974,12 @@ export function StreamView({
       {/* Keyboard hints */}
       {showHints && !isConnecting && (
         <div className="sv-hints">
-          <div className="sv-hint"><kbd>{shortcuts.toggleStats}</kbd><span>Stats</span></div>
-          <div className="sv-hint"><kbd>{shortcuts.togglePointerLock}</kbd><span>Mouse lock</span></div>
-          <div className="sv-hint"><kbd>{shortcuts.toggleFullscreen}</kbd><span>Full screen</span></div>
-          <div className="sv-hint"><kbd>{shortcuts.stopStream}</kbd><span>Stop</span></div>
-          <div className="sv-hint"><kbd>{CONTROLLER_SIDEBAR_SHORTCUT_DISPLAY}</kbd><span>Controller menu</span></div>
-          {shortcuts.toggleMicrophone && <div className="sv-hint"><kbd>{shortcuts.toggleMicrophone}</kbd><span>Mic</span></div>}
+          <div className="sv-hint"><kbd>{shortcuts.toggleStats}</kbd><span>{t("stream.view.statsHint")}</span></div>
+          <div className="sv-hint"><kbd>{shortcuts.togglePointerLock}</kbd><span>{t("stream.view.mouseLock")}</span></div>
+          <div className="sv-hint"><kbd>{shortcuts.toggleFullscreen}</kbd><span>{t("stream.view.fullScreenHint")}</span></div>
+          <div className="sv-hint"><kbd>{shortcuts.stopStream}</kbd><span>{t("stream.view.stopHint")}</span></div>
+          <div className="sv-hint"><kbd>{CONTROLLER_SIDEBAR_SHORTCUT_DISPLAY}</kbd><span>{t("stream.view.controllerMenu")}</span></div>
+          {shortcuts.toggleMicrophone && <div className="sv-hint"><kbd>{shortcuts.toggleMicrophone}</kbd><span>{t("stream.view.micHint")}</span></div>}
         </div>
       )}
 

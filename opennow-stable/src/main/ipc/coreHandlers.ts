@@ -23,6 +23,7 @@ import type {
 } from "@shared/gfn";
 import { exportLogs } from "@shared/logger";
 import { provisionZortosCommunityProxy } from "../community/provisionSessionProxy";
+import { createMainTranslator } from "../i18n/mainI18n";
 import {
   connectDiscordRpc,
   destroyDiscordRpc,
@@ -286,17 +287,18 @@ export function registerCoreIpcHandlers(deps: CoreIpcHandlerDeps): void {
 
   ipcMain.handle(
     IPC_CHANNELS.SETTINGS_SELECT_NATIVE_STREAMER_EXECUTABLE,
-    async (): Promise<string | null> => {
+    async (_event, locale?: string | null): Promise<string | null> => {
+      const t = createMainTranslator(locale);
       const filters =
         process.platform === "win32"
           ? [
-              { name: "Executable", extensions: ["exe"] },
-              { name: "All Files", extensions: ["*"] },
+              { name: t("settings.nativeStreamer.filterExecutable"), extensions: ["exe"] },
+              { name: t("settings.nativeStreamer.filterAllFiles"), extensions: ["*"] },
             ]
-          : [{ name: "All Files", extensions: ["*"] }];
+          : [{ name: t("settings.nativeStreamer.filterAllFiles"), extensions: ["*"] }];
 
       const options: Electron.OpenDialogOptions = {
-        title: "Select OpenNOW streamer executable",
+        title: t("settings.nativeStreamer.selectExecutableTitle"),
         properties: ["openFile"],
         filters,
       };

@@ -28,6 +28,8 @@ import {
 } from "../../ui/SelectDropdown";
 import { SettingRange } from "../SettingRange";
 import {
+  ASPECT_RATIO_LABEL_KEYS,
+  type AspectRatioCategory,
   colorQualityOptions,
   getFpsForResolution,
   groupResolutions,
@@ -102,14 +104,14 @@ export function StreamQualityControls({
             group.resolutions.map((resolution) => ({
           value: resolution.value,
           label: resolution.label,
-          group: group.category,
+          group: t(ASPECT_RATIO_LABEL_KEYS[group.category as AspectRatioCategory] ?? "settings.options.aspectRatio.other"),
             })),
           )
       : STATIC_RESOLUTION_PRESETS.map((resolution) => ({
           value: resolution.value,
           label: resolution.label,
         })),
-    [resolutionGroups, useEntitledStreamOptions],
+    [resolutionGroups, t, useEntitledStreamOptions],
   );
 
   const handleResolutionChange = useCallback(

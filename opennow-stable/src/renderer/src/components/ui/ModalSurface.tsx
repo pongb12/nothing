@@ -15,6 +15,7 @@ import {
   largeSurfaceMotion,
   overlayMotion,
 } from "../MotionProvider";
+import { t as translate } from "../../i18n";
 
 type ModalMotion = "large" | "compact" | "none";
 
@@ -135,7 +136,7 @@ function ModalSurfaceFrame({
   ariaLabel,
   ariaLabelledBy,
   ariaDescribedBy,
-  backdropLabel = "Close dialog",
+  backdropLabel = translate("app.actions.close"),
   initialFocusRef,
   restoreFocusRef,
   closeOnBackdrop = true,

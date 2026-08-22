@@ -93,14 +93,14 @@ export function SettingsNativeStreamerSection({
         gstreamerRuntime: {
           source: "unknown",
           bundled: false,
-          message: "GStreamer runtime could not be checked.",
+          message: t("settings.nativeStreamer.errors.runtimeCheckFailed"),
         },
-        message: "Native streamer status could not be checked.",
+        message: t("settings.nativeStreamer.errors.statusCheckFailed"),
       });
     } finally {
       setNativeStreamerStatusLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refreshNativeStreamerStatus();
@@ -255,7 +255,7 @@ export function SettingsNativeStreamerSection({
                     title={t("settings.nativeStreamer.checkNativeStreamer")}
                     aria-label={t("settings.nativeStreamer.checkNativeStreamer")}
                   >
-                    {nativeStreamerStatusLoading ? <MotionSpinner size={15} label="Checking streamer status" /> : <RefreshCcw size={15} />}
+                    {nativeStreamerStatusLoading ? <MotionSpinner size={15} label={t("settings.nativeStreamer.checkingStatus")} /> : <RefreshCcw size={15} />}
                   </button>
                 </div>
                 <div className="settings-chip-row">
@@ -420,10 +420,10 @@ export function SettingsNativeStreamerSection({
                         className={`settings-chip ${settings.nativeVideoBackend === option.value ? "active" : ""}`}
                         aria-pressed={settings.nativeVideoBackend === option.value}
                         onClick={() => handleChange("nativeVideoBackend", option.value)}
-                        title={unavailable ? capability?.reason ?? t("settings.nativeStreamer.backendUnavailableOnPc") : option.description}
+                        title={unavailable ? capability?.reason ?? t("settings.nativeStreamer.backendUnavailableOnPc") : t(option.descriptionKey)}
                         disabled={unavailable}
                       >
-                        <span>{option.label}</span>
+                        <span>{t(option.labelKey)}</span>
                         {option.value !== "auto" && capability ? (
                           <span className={`settings-backend-support-dot ${capability.available ? "is-supported" : "is-unsupported"}`} aria-hidden="true" />
                         ) : null}

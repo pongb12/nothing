@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { t } from "../i18n";
 
 const STORAGE_KEY = "opennow:playtime";
 
@@ -35,13 +36,13 @@ function emptyRecord(): PlaytimeRecord {
 
 export function formatPlaytime(totalSeconds: number): string {
   if (totalSeconds < 60) {
-    return totalSeconds <= 0 ? "Never played" : "< 1 min";
+    return totalSeconds <= 0 ? t("playtime.neverPlayed") : t("playtime.lessThanMinute");
   }
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
-  if (h === 0) return `${m} m`;
-  if (m === 0) return `${h} h`;
-  return `${h} h ${m} m`;
+  if (h === 0) return `${m} ${t("playtime.minutesShort")}`;
+  if (m === 0) return `${h} ${t("playtime.hoursShort")}`;
+  return `${h} ${t("playtime.hoursShort")} ${m} ${t("playtime.minutesShort")}`;
 }
 
 export function formatRemainingPlaytimeFromSubscription(
@@ -52,7 +53,7 @@ export function formatRemainingPlaytimeFromSubscription(
     return "--";
   }
   if (subscription.isUnlimited) {
-    return "Unlimited";
+    return t("playtime.unlimited");
   }
 
   const baseHours = Number.isFinite(subscription.remainingHours) ? subscription.remainingHours : 0;

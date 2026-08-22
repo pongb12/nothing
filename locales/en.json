@@ -409,10 +409,61 @@
   },
   "queue": {
     "servers": {
+      "title": "Select Server",
+      "subtitle": "{{title}} · Free-tier server queue",
+      "fetchError": "Could not load queue data. You can still launch with default routing.",
+      "loadingQueue": "Fetching live queue data…",
+      "loadingServersAria": "Loading servers",
+      "recommended": "Recommended",
+      "autoLabel": "⚡ Auto Selected",
+      "autoSublabelPinging": "Lowest queue · pinging…",
+      "autoSublabelBalanced": "Best ping + queue balance",
+      "autoSublabelQueueOnly": "Lowest queue position",
+      "closestLabel": "📍 Closest Server",
+      "closestSublabelPinging": "Measuring latency…",
+      "closestSublabelReady": "Lowest latency to you",
+      "closestSublabelUnavailable": "Ping unavailable",
+      "noServerData": "No server data available.",
+      "poweredBy": "Powered by",
+      "pingingServers": "Pinging servers…",
+      "queueChip": "Queue: {{count}}",
+      "noPingData": "No ping data available",
+      "autoBadge": "AUTO",
+      "nearestBadge": "NEAREST",
+      "pingingShort": "pinging…",
+      "launch": "Launch",
       "allServers": "All Servers",
       "close": "Close",
       "cancel": "Cancel",
-      "wait": "{{duration}} wait"
+      "wait": "{{duration}} wait",
+      "regions": {
+        "US": "North America",
+        "EU": "Europe",
+        "JP": "Japan",
+        "KR": "South Korea",
+        "CA": "Canada",
+        "THAI": "Southeast Asia",
+        "MY": "Malaysia"
+      }
+    },
+    "ad": {
+      "playing": "Playing",
+      "paused": "Paused",
+      "pausedMessage": "Ad paused before completion.",
+      "resume": "Resume",
+      "stalled": "Stalled",
+      "stalledMessage": "Playback stopped progressing.",
+      "retry": "Retry",
+      "blocked": "Autoplay blocked",
+      "blockedMessage": "Browser blocked automatic playback.",
+      "start": "Start",
+      "timeout": "Timed out",
+      "timeoutMessage": "Ad did not start in time.",
+      "error": "Playback error",
+      "errorMessage": "Media failed to load."
+    },
+    "autoSession": {
+      "chosenToast": "Auto-picked {{zone}} · change in Settings → Auto-Connect"
     }
   },
   "session": {
@@ -448,6 +499,14 @@
       "freeTier30MinutesRemaining": "30 minutes remaining in this free-tier session",
       "freeTier15MinutesRemaining": "15 minutes remaining in this free-tier session",
       "freeTierEndsSoon": "This free-tier session ends soon"
+    },
+    "resuming": "Resuming session",
+    "ending": "Ending session",
+    "conflict": {
+      "title": "Active Session Detected",
+      "message": "You have an active session running.",
+      "detail": "Resume it or start a new one?",
+      "startNew": "Start New"
     }
   },
   "stream": {
@@ -551,7 +610,9 @@
       "advancedFlushCounts": " · flush {{partial}}/{{complete}}",
       "advancedNativeTransition": "Native transition {{transition}} · queue {{queue}} · caps {{caps}}{{requested}}{{pending}}{{flush}}",
       "advancedStreamFeatures": "Stream features requested {{requested}} · finalized {{finalized}}",
-      "advancedLagSource": "Lag source {{source}} · {{detail}}"
+      "advancedLagSource": "Lag source {{source}} · {{detail}}",
+      "lagDetailWaiting": "Waiting for stream stats",
+      "lagDetailNativeTransition": "Native video transition detected"
     },
     "controls": {
       "antiAfkEnabled": "Anti-AFK is enabled",
@@ -582,7 +643,19 @@
       "closePreview": "Close screenshot preview",
       "alt": "Screenshot {{fileName}}",
       "scrollLeft": "Scroll gallery left",
-      "scrollRight": "Scroll gallery right"
+      "scrollRight": "Scroll gallery right",
+      "errors": {
+        "apiUnavailable": "Screenshot API unavailable. Restart OpenNOW to enable gallery.",
+        "apiUnavailableCapture": "Screenshot API unavailable. Restart OpenNOW to enable capture.",
+        "loadFailed": "Unable to load screenshot gallery.",
+        "streamNotReady": "Stream is not ready for screenshots yet.",
+        "captureFailed": "Screenshot failed. Try again.",
+        "deleteFailed": "Unable to delete screenshot.",
+        "saveFailed": "Unable to save screenshot."
+      },
+      "saveDialogTitle": {
+        "saveDialogTitle": "Save Screenshot"
+      }
     },
     "recordings": {
       "title": "Recordings",
@@ -602,7 +675,17 @@
       "starting": "Starting…",
       "finalizing": "Finalizing…",
       "start": "Start",
-      "stop": "Stop"
+      "stop": "Stop",
+      "errors": {
+        "loadFailed": "Unable to load recordings.",
+        "deleteFailed": "Unable to delete recording.",
+        "stoppedUnexpectedly": "Recording stopped unexpectedly.",
+        "apiUnavailable": "Recording API unavailable. Restart OpenNOW to enable recording.",
+        "streamNotReady": "Stream is not ready for recording yet.",
+        "genericError": "Recording encountered an error.",
+        "saveFailed": "Recording could not be saved.",
+        "startFailed": "Could not start recording."
+      }
     },
     "shortcuts": {
       "empty": "Shortcut cannot be empty.",
@@ -613,6 +696,141 @@
       "focusAndPress": "Focus and press the key combination to bind",
       "examples": "Examples: Ctrl+N, Ctrl+Shift+Q, Ctrl+Shift+K",
       "stats": "Stats"
+    },
+    "quickMenu": {
+      "session": {
+        "currentSessionAria": "Current stream session",
+        "nowStreaming": "Now streaming",
+        "sessionTimeAria": "Session time",
+        "totalPlaytimeLeft": "Total playtime left",
+        "controls": "Session controls",
+        "controlsHint": "Manage the active stream.",
+        "windowed": "Windowed",
+        "fullscreen": "Fullscreen",
+        "releaseMouse": "Release mouse",
+        "captureMouse": "Capture mouse",
+        "toggleMic": "Toggle mic",
+        "capturing": "Capturing",
+        "showTimeInStats": "Show time in stats",
+        "showTimeInStatsHint": "Keep session time visible in the performance overlay.",
+        "keyboard": "Keyboard"
+      },
+      "media": {
+        "gallery": "Gallery",
+        "screenshotKey": "Screenshot key: {{shortcut}}",
+        "screenshots": "Screenshots",
+        "capturing": "Capturing...",
+        "capture": "Capture",
+        "noScreenshots": "No screenshots yet. Press {{shortcut}} to capture one.",
+        "recordKey": "Record key: {{shortcut}}",
+        "noRecordings": "No recordings yet. Press {{shortcut}} to record.",
+        "untitled": "Untitled",
+        "title": "Media"
+      },
+      "controls": {
+        "mousePrefs": "Mouse Preferences",
+        "mousePrefsHint": "Fine-tune cursor movement.",
+        "mouseSensitivity": "Mouse Sensitivity",
+        "mouseSensitivityAria": "Mouse sensitivity",
+        "mouseSensitivityHint": "Multiplier applied to mouse movement (1.00 = default).",
+        "mouseAccelerator": "Mouse Accelerator",
+        "mouseAcceleratorAria": "Mouse accelerator",
+        "mouseAcceleratorHint": "Dynamic turn boost strength (1% = off-like, 150% = strongest).",
+        "frameInterpolation": "Frame Interpolation",
+        "frameInterpolationHint": "Experimental Framegen WebGPU processing.",
+        "frameInterpolationUnavailableNative": "Frame interpolation is unavailable while the native streamer renders the video.",
+        "enableInterpolation": "Enable Interpolation",
+        "enableInterpolationTitle": "Enable neural frame interpolation",
+        "frameFactor": "Frame Factor",
+        "modelQuality": "Model Quality",
+        "interpolationQualityHint": "Lower quality reduces GPU load. Changes restart the interpolation runtime.",
+        "videoFilters": "Video Filters",
+        "videoFiltersHint": "GPU shaders applied to the stream.",
+        "filtersUnavailableNative": "Video filters are unavailable while the native streamer renders the video.",
+        "enableFilters": "Enable Filters",
+        "enableFiltersTitle": "Enable GPU post-processing filters",
+        "enableFiltersAria": "Enable video filters",
+        "filterAria": "{{label}} video filter",
+        "resetFilters": "Reset Filters",
+        "reset": "Reset",
+        "audio": "Audio",
+        "audioHint": "Configure microphone handling.",
+        "microphoneMode": "Microphone Mode",
+        "sendLevel": "Send level",
+        "micMeterAria": "Microphone send level (what others hear)",
+        "micNotActive": "Mic not active — check mode and permissions.",
+        "mic": {
+          "disabled": "Disabled",
+          "disabledDescription": "No microphone input",
+          "pushToTalk": "Push-to-Talk",
+          "pushToTalkDescription": "Hold a key to talk",
+          "voiceActivity": "Voice Activity",
+          "voiceActivityDescription": "Always listen"
+        },
+        "filters": {
+          "sharpen": "Sharpen",
+          "sharpenHint": "Contrast-adaptive sharpening. Counters stream compression blur.",
+          "saturation": "Saturation",
+          "contrast": "Contrast",
+          "brightness": "Brightness",
+          "vibrance": "Vibrance",
+          "vibranceHint": "Boosts muted colors without oversaturating.",
+          "filmGrain": "Film Grain"
+        }
+      },
+      "title": "Quick menu",
+      "reportBug": "Report a stream bug",
+      "pagesAria": "Quick menu pages",
+      "screenshotPreviewAria": "Screenshot preview",
+      "closeScreenshotPreviewAria": "Close screenshot preview",
+      "pages": "Pages",
+      "tabSession": "Session",
+      "tabKeys": "Keys",
+      "screenshotTitle": "Screenshot"
+    },
+    "empty": {
+      "preparingStream": "Preparing stream",
+      "muted": "Muted"
+    },
+    "health": {
+      "localStrain": "Local strain",
+      "network": "Network",
+      "connecting": "Connecting…",
+      "good": "Good",
+      "fair": "Fair",
+      "poor": "Poor"
+    },
+    "view": {
+      "connectingToStream": "Connecting to stream",
+      "connectingTitle": "Connecting to {{title}}",
+      "settingUpStream": "Setting up stream...",
+      "sessionElapsedTitle": "Current gaming session elapsed time",
+      "timeWarningTitle": "Session time warning",
+      "secondsLeft": "{{seconds}} left",
+      "antiAfkOn": "Anti-AFK on",
+      "antiAfkOff": "Anti-AFK off",
+      "exitDialogAria": "Exit stream confirmation",
+      "exitKicker": "Session Control",
+      "exitPrefix": "Do you really want to exit",
+      "exitSuffix": "?",
+      "exitSessionClosed": "Your current cloud gaming session will be closed.",
+      "keepPlaying": "Keep Playing",
+      "exitStreamBtn": "Exit Stream",
+      "confirmHint": "confirm",
+      "cancelHint": "cancel",
+      "select": "select",
+      "exitFullscreen": "Exit fullscreen",
+      "enterFullscreen": "Enter fullscreen",
+      "statsHint": "Stats",
+      "mouseLock": "Mouse lock",
+      "fullScreenHint": "Full screen",
+      "stopHint": "Stop",
+      "controllerMenu": "Controller menu",
+      "micHint": "Mic"
+    },
+    "mic": {
+      "mute": "Mute microphone",
+      "unmute": "Unmute microphone"
     }
   },
   "sidebar": {
@@ -640,6 +858,7 @@
       "input": "Input",
       "console": "Console",
       "interface": "Interface",
+      "autoConnect": "Auto-Connect",
       "about": "About",
       "thanks": "Thanks"
     },
@@ -650,7 +869,9 @@
       "autoBest": "Auto (Best)",
       "searchPlaceholder": "Search regions...",
       "refreshPing": "Refresh ping",
-      "noRegionsMatch": "No regions match \"{{query}}\""
+      "noRegionsMatch": "No regions match \"{{query}}\"",
+      "testingRegions": "Testing regions",
+      "clearSearchAria": "Clear region search"
     },
     "persistentStorage": {
       "title": "Persistent Storage",
@@ -869,7 +1090,10 @@
       "permissionDenied": "Microphone access was denied. Enable microphone access for OpenNOW in System Settings > Privacy & Security > Microphone.",
       "permissionRestricted": "Microphone access is restricted by macOS and cannot be enabled from OpenNOW.",
       "permissionUnknown": "Unable to determine microphone permission status. Check macOS microphone privacy settings for OpenNOW.",
-      "permissionUnavailable": "Microphone access is not available."
+      "permissionUnavailable": "Microphone access is not available.",
+      "micRequiredForDevices": "Microphone access is required to show device names and use voice chat. Allow access and try again.",
+      "micDeniedRetry": "Microphone access was denied. Allow access for OpenNOW and try again.",
+      "micDevicesUnavailable": "Unable to access microphone devices right now."
     },
     "input": {
       "title": "Input",
@@ -972,6 +1196,17 @@
       "posTopLeft": "Top left",
       "posTopRight": "Top right"
     },
+    "autoConnect": {
+      "autoSessionEnabled": "Auto-pick best server",
+      "autoSessionEnabledHint": "Skip the server selection screen when launching. OpenNOW scores every zone by ping (75%) and queue length (25%) and connects to the best one.",
+      "autoReconnectEnabled": "Automatic reconnection",
+      "autoReconnectEnabledHint": "Automatically reconnect dropped sessions instead of showing an error.",
+      "reconnectAttempts": "Reconnect attempts",
+      "reconnectAttemptsOff": "Off",
+      "reconnectAttemptsValue": "{{count}} attempts",
+      "reconnectAttemptsHint": "How many times to retry before giving up. Each extra attempt waits about 3 seconds.",
+      "vietnamRuleNote": "Tip: from 10:00 Vietnam time onward, Japan and India servers are excluded from auto-selection because their routes are usually congested at that time."
+    },
     "console": {
       "title": "Console Experience",
       "appShell": "App Shell",
@@ -1027,6 +1262,14 @@
         "updateAvailable": "Update available",
         "downloading": "Downloading",
         "readyToInstall": "Ready to install"
+      },
+      "checkingForUpdates": "Checking for updates",
+      "updaterMessages": {
+        "checking": "Checking GitHub Releases for updates…",
+        "available": "OpenNOW {{version}} is available. Download when ready.",
+        "upToDate": "OpenNOW is up to date.",
+        "downloading": "Downloading OpenNOW {{version}}…",
+        "downloaded": "OpenNOW {{version}} is ready to install. Restart when convenient."
       }
     },
     "nativeStreamer": {
@@ -1094,7 +1337,21 @@
       "transportModeWebrtc": "WebRTC (Default)",
       "transportModeNvst": "NVST (Experimental)",
       "transportModeHint": "WebRTC is the supported path. NVST (experimental) uses classic RTSPS + UDP video (Moonlight-hypothesis scaffold) while keyboard/mouse/controller stay on WebRTC SCTP datachannels. First live sessions may need SRTP/pcap validation.",
-      "transportModeWindowsOnlyHint": "NVST transport is Windows-only for now. This platform always uses WebRTC."
+      "transportModeWindowsOnlyHint": "NVST transport is Windows-only for now. This platform always uses WebRTC.",
+      "errors": {
+        "runtimeCheckFailed": "GStreamer runtime could not be checked.",
+        "statusCheckFailed": "Native streamer status could not be checked."
+      },
+      "checkingStatus": "Checking streamer status",
+      "filterExecutable": {
+        "filterExecutable": "Executable"
+      },
+      "filterAllFiles": {
+        "filterAllFiles": "All Files"
+      },
+      "selectExecutableTitle": {
+        "selectExecutableTitle": "Select OpenNOW streamer executable"
+      }
     },
     "thanks": {
       "title": "Thanks for helping OpenNOW grow",
@@ -1112,7 +1369,66 @@
       "loadingContributors": "Loading contributors from GitHub...",
       "loadingSupporters": "Loading supporters from GitHub Sponsors...",
       "noContributors": "No contributors could be shown right now.",
-      "noSupporters": "No supporters could be shown right now."
+      "noSupporters": "No supporters could be shown right now.",
+      "loadError": "Unable to load community acknowledgements right now."
+    },
+    "options": {
+      "nativeBackend": {
+        "auto": "Auto",
+        "autoDescription": "Pick the default native path for the session",
+        "d3d12": "DirectX 12",
+        "d3d12Description": "Use the D3D12 decoder and renderer",
+        "d3d11": "DirectX 11",
+        "d3d11Description": "Use the D3D11 decoder and renderer",
+        "nvdec": "NVIDIA NVDEC",
+        "nvdecDescription": "Use NVIDIA's native Linux hardware decoders",
+        "vaapi": "VAAPI",
+        "vaapiDescription": "Use Linux VA-API hardware decoding",
+        "v4l2": "V4L2",
+        "v4l2Description": "Use Linux V4L2 hardware decoding, including Raspberry Pi",
+        "vulkan": "Vulkan",
+        "vulkanDescription": "Use Vulkan presentation where supported; Windows internal mode uses a compatible D3D presentation path",
+        "software": "Software",
+        "softwareDescription": "Decode on the CPU with libav"
+      },
+      "gstreamerRuntime": {
+        "bundledUsed": "Bundled Runtime Used",
+        "bundledFound": "Bundled Runtime Found",
+        "system": "System Runtime",
+        "missing": "Runtime Missing",
+        "unknown": "Runtime Unknown"
+      },
+      "updater": {
+        "packagedOnly": "Packaged builds only",
+        "idle": "Idle",
+        "checking": "Checking",
+        "available": "Update available",
+        "upToDate": "Up to date",
+        "downloading": "Downloading",
+        "readyToInstall": "Ready to install",
+        "error": "Error"
+      },
+      "micPermission": {
+        "denied": "Microphone access was denied. Enable microphone access for OpenNOW in System Settings → Privacy & Security → Microphone.",
+        "restricted": "Microphone access is restricted by macOS and cannot be enabled from OpenNOW.",
+        "unknown": "Unable to determine microphone permission status. Check macOS microphone privacy settings for OpenNOW.",
+        "unavailable": "Microphone access is not available."
+      },
+      "shortcutConflicts": {
+        "sidebarToggle": "Shortcut conflicts with the settings sidebar toggle.",
+        "anotherBinding": "Shortcut conflicts with another binding."
+      },
+      "aspectRatio": {
+        "standard": "16:9 Standard",
+        "widescreen": "16:10 Widescreen",
+        "ultrawide": "21:9 Ultrawide",
+        "superUltrawide": "32:9 Super Ultrawide",
+        "legacy": "4:3 Legacy",
+        "other": "Other"
+      }
+    },
+    "account": {
+      "refreshingAccounts": "Refreshing accounts"
     }
   },
   "navbar": {
@@ -1190,7 +1506,292 @@
     "sessionResumeFailedDescription": "The connection to the running session was lost and resume failed.",
     "queueAdPlayTimeout": "Ad play timeout",
     "queueAdVideoStuck": "Ad video is stuck",
-    "queueAdUrlLoad": "Error loading url"
+    "queueAdUrlLoad": "Error loading url",
+    "epicLibraryRequiredTitle": "Epic Games Library Required",
+    "epicLibraryRequiredDescription": "This Epic Games version is not in your GeForce NOW library. Add it to Epic, sync GeForce NOW, or choose another owned store.",
+    "appIdResolveFailed": "Could not resolve numeric appId for this game",
+    "gfn": {
+      "15859712": {
+        "title": "Success",
+        "description": "Session started successfully."
+      },
+      "3237085186": {
+        "title": "Invalid Operation",
+        "description": "The requested operation is not valid at this time."
+      },
+      "3237089282": {
+        "title": "Network Error",
+        "description": "A network error occurred. Please check your internet connection."
+      },
+      "3237093377": {
+        "title": "Authentication Required",
+        "description": "Your session has expired. Please log in again."
+      },
+      "3237093379": {
+        "title": "Server Response Error",
+        "description": "Failed to parse server response. Please try again."
+      },
+      "3237093381": {
+        "title": "Invalid Server Response",
+        "description": "The server returned an invalid response."
+      },
+      "3237093384": {
+        "title": "Session Error",
+        "description": "An error occurred during session setup."
+      },
+      "3237093387": {
+        "title": "Authentication Timeout",
+        "description": "Authentication token update timed out. Please log in again."
+      },
+      "3237093634": {
+        "title": "Access Forbidden",
+        "description": "Access to this service is forbidden."
+      },
+      "3237093635": {
+        "title": "Server Timeout",
+        "description": "The server timed out. Please try again."
+      },
+      "3237093636": {
+        "title": "Server Error",
+        "description": "An internal server error occurred. Please try again later."
+      },
+      "3237093637": {
+        "title": "Invalid Request",
+        "description": "The request was invalid."
+      },
+      "3237093639": {
+        "title": "Too Many Sessions",
+        "description": "You have too many active sessions. Please close some sessions and try again."
+      },
+      "3237093643": {
+        "title": "Session Limit Exceeded",
+        "description": "You have reached your session limit. Another session may already be running on your account."
+      },
+      "3237093645": {
+        "title": "Session Time Exceeded",
+        "description": "Your session time has been exceeded."
+      },
+      "3237093646": {
+        "title": "Authentication Failed",
+        "description": "Authentication failed. Please log in again."
+      },
+      "3237093648": {
+        "title": "Session Expired",
+        "description": "Your authentication has expired. Please log in again."
+      },
+      "3237093650": {
+        "title": "Entitlement Error",
+        "description": "You don't have access to this game or service."
+      },
+      "3237093651": {
+        "title": "Game Not Available",
+        "description": "This game is not currently available."
+      },
+      "3237093652": {
+        "title": "Game Not Found",
+        "description": "This game was not found in the library."
+      },
+      "3237093655": {
+        "title": "EULA Required",
+        "description": "You must accept the End User License Agreement to continue."
+      },
+      "3237093656": {
+        "title": "Under Maintenance",
+        "description": "The service is currently under maintenance. Please try again later."
+      },
+      "3237093657": {
+        "title": "Service Unavailable",
+        "description": "The service is temporarily unavailable. Please try again later."
+      },
+      "3237093658": {
+        "title": "Steam Guard Required",
+        "description": "Steam Guard authentication is required. Please complete Steam Guard verification."
+      },
+      "3237093659": {
+        "title": "Steam Login Required",
+        "description": "You need to link your Steam account to play this game."
+      },
+      "3237093660": {
+        "title": "Steam Guard Invalid",
+        "description": "Steam Guard code is invalid. Please try again."
+      },
+      "3237093661": {
+        "title": "Steam Profile Private",
+        "description": "Your Steam profile is private. Please make it public or friends-only."
+      },
+      "3237093667": {
+        "title": "Email Not Verified",
+        "description": "Please verify your email address to continue."
+      },
+      "3237093673": {
+        "title": "Game Updating",
+        "description": "This game is currently being updated. Please try again later."
+      },
+      "3237093674": {
+        "title": "Game Not Found",
+        "description": "This game was not found."
+      },
+      "3237093675": {
+        "title": "Insufficient Credits",
+        "description": "You don't have enough credits for this session."
+      },
+      "3237093678": {
+        "title": "Session Taken Over",
+        "description": "Your session was taken over by another device."
+      },
+      "3237093681": {
+        "title": "Session Expired",
+        "description": "Your session has expired."
+      },
+      "3237093682": {
+        "title": "Device Limit Reached",
+        "description": "You have reached the session limit for this device."
+      },
+      "3237093683": {
+        "title": "Region At Capacity",
+        "description": "Your region is currently at capacity. Please try again later."
+      },
+      "3237093684": {
+        "title": "Region Not Supported",
+        "description": "The service is not available in your region."
+      },
+      "3237093685": {
+        "title": "Region Banned",
+        "description": "The service is not available in your region."
+      },
+      "3237093686": {
+        "title": "Free Tier On Hold",
+        "description": "Free tier is temporarily unavailable in your region."
+      },
+      "3237093687": {
+        "title": "Paid Tier On Hold",
+        "description": "Paid tier is temporarily unavailable in your region."
+      },
+      "3237093688": {
+        "title": "Game Maintenance",
+        "description": "This game is currently under maintenance."
+      },
+      "3237093690": {
+        "title": "No Capacity",
+        "description": "No gaming rigs are available right now. Please try again later or join the queue."
+      },
+      "3237093694": {
+        "title": "Queue Full",
+        "description": "The queue is currently full. Please try again later."
+      },
+      "3237093695": {
+        "title": "GeForce NOW Unavailable in Your Region",
+        "description": "GeForce NOW has restricted streaming in your region. This is not an OpenNOW issue — NVIDIA has blocked access from your location. You may need to use a VPN or check GeForce NOW's supported countries list."
+      },
+      "3237093698": {
+        "title": "Game Not Available",
+        "description": "This game is not available in your region."
+      },
+      "3237093701": {
+        "title": "Queue Abandoned",
+        "description": "Your session in queue was abandoned."
+      },
+      "3237093702": {
+        "title": "Account Terminated",
+        "description": "Your account has been terminated."
+      },
+      "3237093703": {
+        "title": "Queue Maintenance",
+        "description": "The queue was cleared due to maintenance."
+      },
+      "3237093704": {
+        "title": "Zone Maintenance",
+        "description": "This server zone is under maintenance."
+      },
+      "3237093711": {
+        "title": "Ads Timeout",
+        "description": "Session expired while waiting for ads. Free tier users must watch ads to play. Please start a new session."
+      },
+      "3237093712": {
+        "title": "Ads Cancelled",
+        "description": "Session cancelled because ads were skipped. Free tier users must watch ads to play."
+      },
+      "3237093713": {
+        "title": "Limited Mode",
+        "description": "Streaming is not allowed in limited mode."
+      },
+      "3237093715": {
+        "title": "Session Limit",
+        "description": "Maximum number of sessions reached."
+      },
+      "3237093717": {
+        "title": "No Capacity",
+        "description": "No gaming rigs are available. Please try again later."
+      },
+      "3237093718": {
+        "title": "Membership Upgrade Required",
+        "description": "Your current GeForce NOW membership is not high enough to play this game. Upgrade to a higher tier and try again."
+      },
+      "3237093721": {
+        "title": "Storage Unavailable",
+        "description": "User storage is not available."
+      },
+      "3237093722": {
+        "title": "Storage Error",
+        "description": "Service storage is not available."
+      },
+      "3237093723": {
+        "title": "Streaming Not Allowed",
+        "description": "This app is not allowed to stream on your current GeForce NOW account or region."
+      },
+      "15867905": {
+        "title": "Session Cancelled",
+        "description": "Session setup was cancelled."
+      },
+      "15867906": {
+        "title": "Queue Cancelled",
+        "description": "You left the queue."
+      },
+      "15867907": {
+        "title": "Request Cancelled",
+        "description": "The request was cancelled."
+      },
+      "15867909": {
+        "title": "System Sleep",
+        "description": "Session setup was interrupted by system sleep."
+      },
+      "15868417": {
+        "title": "No Internet",
+        "description": "No internet connection during session setup."
+      },
+      "3237101580": {
+        "title": "Socket Error",
+        "description": "A socket error occurred. Please check your network."
+      },
+      "3237101581": {
+        "title": "DNS Error",
+        "description": "Failed to resolve server address. Please check your network."
+      },
+      "3237101582": {
+        "title": "Connection Failed",
+        "description": "Failed to connect to the server. Please check your network."
+      },
+      "3237101583": {
+        "title": "SSL Error",
+        "description": "A secure connection error occurred."
+      },
+      "3237101584": {
+        "title": "Connection Timeout",
+        "description": "Connection timed out. Please check your network."
+      },
+      "3237101585": {
+        "title": "Receive Timeout",
+        "description": "Data receive timed out. Please check your network."
+      },
+      "3237101586": {
+        "title": "No Response",
+        "description": "Server not responding. Please try again."
+      },
+      "3237101590": {
+        "title": "Certificate Error",
+        "description": "Server certificate was rejected."
+      }
+    }
   },
   "releaseHighlights": {
     "kicker": "What's new",
@@ -1291,6 +1892,51 @@
     "recommendations": "Recommendations",
     "dontShowAgain": "Don't show session reports again",
     "close": "Close",
-    "reportBug": "Experienced a bug? Report it"
+    "reportBug": "Experienced a bug? Report it",
+    "fallbackTitle": "Cloud session",
+    "findings": {
+      "resolutionChanged": {
+        "title": "Delivered resolution changed",
+        "detail": "The stream delivered {{delivered}} instead of the requested {{requested}}. This can reflect a provider, game, or recovery mode change."
+      },
+      "codecChanged": {
+        "title": "Delivered codec changed",
+        "detail": "The negotiated stream used {{delivered}} instead of {{requested}}."
+      },
+      "recoveryUsed": {
+        "title": "Video recovery was used",
+        "detail": "OpenNOW recorded {{count}} decoder recovery attempt during this session.",
+        "detail_plural": "OpenNOW recorded {{count}} decoder recovery attempts during this session."
+      }
+    },
+    "recommendationItems": {
+      "reducePacketLoss": {
+        "title": "Reduce packet loss",
+        "detail": "Pause competing uploads, reduce wireless interference, or use Ethernet. Packet loss above 1% can cause blur, stutter, and reconnects."
+      },
+      "stabilizeLatency": {
+        "title": "Stabilize latency",
+        "detail": "Choose the closest server, disable VPN routing, and pause background downloads. Wired Ethernet or strong 5/6 GHz Wi-Fi is usually the most predictable."
+      },
+      "reduceDecodeLoad": {
+        "title": "Reduce local decode load",
+        "detail": "The decoder used much of the {{budget}} ms frame budget. Try a lower resolution or FPS, close GPU-heavy apps, or switch the video decoder mode."
+      },
+      "reduceFrameDrops": {
+        "title": "Reduce frame drops",
+        "detail": "Close GPU-heavy background apps and update the graphics driver. If drops continue, lower the stream resolution or FPS."
+      },
+      "healthyConnection": {
+        "title": "Connection looked healthy",
+        "detail": "No network or decoder metric crossed the report thresholds. Keep the same server and network setup for similarly consistent sessions."
+      }
+    }
+  },
+  "playtime": {
+    "neverPlayed": "Never played",
+    "lessThanMinute": "< 1 min",
+    "minutesShort": "m",
+    "hoursShort": "h",
+    "unlimited": "Unlimited"
   }
 }

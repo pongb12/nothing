@@ -8,6 +8,8 @@ import {
 import type { LaunchErrorState, StreamLoadingStatus, StreamStatus } from "./appTypes";
 import { remoteSessionEndCode } from "./streamSessionHelpers";
 
+import { hasTranslation, t } from "../i18n";
+
 type TranslateFunction = typeof import("../i18n").t;
 
 export const PREMATURE_REMOTE_SESSION_END_WINDOW_MS = 60_000;
@@ -16,6 +18,13 @@ const GFN_SESSION_LIMIT_EXCEEDED_CODE = 3237093643;
 const GFN_INSUFFICIENT_PLAYABILITY_CODE = 3237093718;
 const GFN_USER_STORAGE_NOT_AVAILABLE_CODE = 3237093721;
 const GFN_STORAGE_NOT_AVAILABLE_CODE = 3237093722;
+
+/** Look up a localized GFN error message by numeric error code, if known. */
+function gfnLocalizedMessage(code: number | undefined, field: "title" | "description"): string {
+  if (code === undefined) return "";
+  const key = `errors.gfn.${code}.${field}`;
+  return hasTranslation(key) ? t(key) : "";
+}
 
 export function isSessionReadyForConnect(status: number): boolean {
   return isSessionReadyForConnectStatus(status);
@@ -218,10 +227,12 @@ export function toLaunchErrorState(
     };
   }
 
+  const gfnTitle = gfnLocalizedMessage(code, "title");
+  const gfnDescription = gfnLocalizedMessage(code, "description");
   return {
     stage,
-    title: titleFromError || t("errors.launchFailedTitle"),
-    description: descriptionFromError || messageFromError || statusDescription || unknownMessage,
+    title: gfnTitle || titleFromError || t("errors.launchFailedTitle"),
+    description: gfnDescription || descriptionFromError || statusDescription || unknownMessage,
     codeLabel: toCodeLabel(code),
   };
 }

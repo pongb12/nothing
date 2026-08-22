@@ -9,6 +9,8 @@ export interface ScreenshotDeleteRequest {
 
 export interface ScreenshotSaveAsRequest {
   id: string;
+  /** Renderer locale used for localized save dialog strings */
+  locale?: string;
 }
 
 export interface ScreenshotSaveAsResult {

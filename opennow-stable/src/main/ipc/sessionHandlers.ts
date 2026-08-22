@@ -320,8 +320,8 @@ export function registerSessionIpcHandlers(deps: SessionIpcHandlerDeps): void {
 
   ipcMain.handle(
     IPC_CHANNELS.SESSION_CONFLICT_DIALOG,
-    async (): Promise<SessionConflictChoice> => {
-      return showSessionConflictDialog(deps);
+    async (_event, locale?: string | null): Promise<SessionConflictChoice> => {
+      return showSessionConflictDialog(deps, locale);
     },
   );
 }

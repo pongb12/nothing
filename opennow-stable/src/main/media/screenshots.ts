@@ -1,6 +1,7 @@
 import { app, type BrowserWindow } from "electron";
 import { join } from "node:path";
 import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { createMainTranslator } from "../i18n/mainI18n";
 import type {
   ScreenshotDeleteRequest,
   ScreenshotEntry,
@@ -137,14 +138,15 @@ export async function saveScreenshotAs(
   const dir = await ensureScreenshotDirectory();
   const sourcePath = join(dir, input.id);
 
+  const t = createMainTranslator(input.locale);
   const saveDialogOptions = {
-    title: "Save Screenshot",
+    title: t("stream.screenshots.saveDialogTitle"),
     defaultPath: join(app.getPath("pictures"), input.id),
     filters: [
-      { name: "PNG Image", extensions: ["png"] },
-      { name: "JPEG Image", extensions: ["jpg", "jpeg"] },
-      { name: "WebP Image", extensions: ["webp"] },
-      { name: "All Files", extensions: ["*"] },
+      { name: "PNG", extensions: ["png"] },
+      { name: "JPEG", extensions: ["jpg", "jpeg"] },
+      { name: "WebP", extensions: ["webp"] },
+      { name: t("settings.nativeStreamer.filterAllFiles"), extensions: ["*"] },
     ],
   };
   const mainWindow = deps.getMainWindow();

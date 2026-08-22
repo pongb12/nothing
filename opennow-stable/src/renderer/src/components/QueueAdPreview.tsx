@@ -27,9 +27,9 @@ interface QueueAdPreviewProps {
 }
 
 interface PlaybackPresentation {
-  label: string;
-  message: string;
-  retryLabel?: string;
+  labelKey: string;
+  messageKey?: string;
+  retryKey?: string;
   icon: typeof Loader2;
 }
 
@@ -37,50 +37,48 @@ function getPlaybackPresentation(state: QueueAdPlaybackState): PlaybackPresentat
   switch (state) {
     case "playing":
       return {
-        label: "Playing",
-        message: "",
+        labelKey: "queue.ad.playing",
         icon: PlayCircle,
       };
     case "paused":
       return {
-        label: "Paused",
-        message: "Ad paused before completion.",
-        retryLabel: "Resume",
+        labelKey: "queue.ad.paused",
+        messageKey: "queue.ad.pausedMessage",
+        retryKey: "queue.ad.resume",
         icon: PauseCircle,
       };
     case "stalled":
       return {
-        label: "Stalled",
-        message: "Playback stopped progressing.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.stalled",
+        messageKey: "queue.ad.stalledMessage",
+        retryKey: "queue.ad.retry",
         icon: AlertTriangle,
       };
     case "blocked":
       return {
-        label: "Autoplay blocked",
-        message: "Browser blocked automatic playback.",
-        retryLabel: "Start",
+        labelKey: "queue.ad.blocked",
+        messageKey: "queue.ad.blockedMessage",
+        retryKey: "queue.ad.start",
         icon: AlertTriangle,
       };
     case "timeout":
       return {
-        label: "Timed out",
-        message: "Ad did not start in time.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.timeout",
+        messageKey: "queue.ad.timeoutMessage",
+        retryKey: "queue.ad.retry",
         icon: AlertTriangle,
       };
     case "error":
       return {
-        label: "Playback error",
-        message: "Media failed to load.",
-        retryLabel: "Retry",
+        labelKey: "queue.ad.error",
+        messageKey: "queue.ad.errorMessage",
+        retryKey: "queue.ad.retry",
         icon: XCircle,
       };
     case "loading":
     default:
       return {
-        label: "",
-        message: "",
+        labelKey: "",
         icon: Loader2,
       };
   }
@@ -343,18 +341,18 @@ export const QueueAdPreview = forwardRef<QueueAdPreviewHandle, QueueAdPreviewPro
           <span>{muteLabel}</span>
         </button>
       </div>
-      {presentation.retryLabel && (
+      {presentation.retryKey && (
         <div className="queue-ad-preview-status" aria-live="polite">
           <div className="queue-ad-preview-status-main">
             <StatusIcon className="queue-ad-preview-icon" size={16} />
             <div className="queue-ad-preview-copy">
-              <span className="queue-ad-preview-label">{presentation.label}</span>
-              {presentation.message && <span className="queue-ad-preview-message">{presentation.message}</span>}
+              <span className="queue-ad-preview-label">{t(presentation.labelKey)}</span>
+              {presentation.messageKey && <span className="queue-ad-preview-message">{t(presentation.messageKey)}</span>}
             </div>
           </div>
           <button className="queue-ad-preview-retry" onClick={() => void attemptPlayback()} type="button">
             <RefreshCcw size={14} />
-            <span>{presentation.retryLabel}</span>
+            <span>{t(presentation.retryKey)}</span>
           </button>
         </div>
       )}

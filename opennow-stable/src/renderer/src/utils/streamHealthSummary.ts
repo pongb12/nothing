@@ -3,8 +3,8 @@ import type { StreamDiagnostics } from "../platforms/gfn/webrtcClient";
 export type StreamHealthTier = "good" | "fair" | "poor" | "connecting";
 
 export interface StreamHealthSummary {
-  /** Short label for UI chips */
-  label: string;
+  /** Translation key (stream.health.*) for UI chips */
+  labelKey: string;
   tier: StreamHealthTier;
 }
 
@@ -22,23 +22,23 @@ function tierFromRttLoss(rttMs: number, packetLossPercent: number): StreamHealth
 export function getStreamHealthSummary(d: StreamDiagnostics): StreamHealthSummary {
   const lag = d.lagReason;
   if (lag === "decoder" || lag === "input_backpressure") {
-    return { label: "Local strain", tier: "fair" };
+    return { labelKey: "stream.health.localStrain", tier: "fair" };
   }
   if (lag === "network") {
-    return { label: "Network", tier: "poor" };
+    return { labelKey: "stream.health.network", tier: "poor" };
   }
 
   const hasVideo = Boolean(d.resolution && d.resolution.length > 0);
   if (!hasVideo && d.rttMs <= 0) {
-    return { label: "Connecting…", tier: "connecting" };
+    return { labelKey: "stream.health.connecting", tier: "connecting" };
   }
 
   const tier = tierFromRttLoss(d.rttMs, d.packetLossPercent);
-  const labels: Record<StreamHealthTier, string> = {
-    good: "Good",
-    fair: "Fair",
-    poor: "Poor",
-    connecting: "Connecting…",
+  const labelKeys: Record<StreamHealthTier, string> = {
+    good: "stream.health.good",
+    fair: "stream.health.fair",
+    poor: "stream.health.poor",
+    connecting: "stream.health.connecting",
   };
-  return { label: labels[tier], tier };
+  return { labelKey: labelKeys[tier], tier };
 }

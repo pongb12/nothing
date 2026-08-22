@@ -3,6 +3,7 @@ import { serializeSessionErrorTransport } from "@shared/sessionError";
 import type { SessionConflictChoice } from "@shared/gfn";
 import { enrichErrorForIpc } from "@shared/networkError";
 import { isSessionError, SessionError } from "../platforms/gfn/errorCodes";
+import { createMainTranslator } from "../i18n/mainI18n";
 
 export interface SessionConflictDialogDeps {
   dialog: Electron.Dialog;
@@ -11,20 +12,22 @@ export interface SessionConflictDialogDeps {
 
 export async function showSessionConflictDialog(
   deps: SessionConflictDialogDeps,
+  locale?: string | null,
 ): Promise<SessionConflictChoice> {
   const mainWindow = deps.getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed()) {
     return "cancel";
   }
 
+  const t = createMainTranslator(locale);
   const result = await deps.dialog.showMessageBox(mainWindow, {
     type: "question",
-    buttons: ["Resume", "Start New", "Cancel"],
+    buttons: [t("session.resume"), t("session.conflict.startNew"), t("app.actions.cancel")],
     defaultId: 0,
     cancelId: 2,
-    title: "Active Session Detected",
-    message: "You have an active session running.",
-    detail: "Resume it or start a new one?",
+    title: t("session.conflict.title"),
+    message: t("session.conflict.message"),
+    detail: t("session.conflict.detail"),
   });
 
   switch (result.response) {

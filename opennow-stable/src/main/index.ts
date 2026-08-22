@@ -498,11 +498,14 @@ async function resolveJwt(token?: string): Promise<string> {
   return authService.resolveJwtToken(token);
 }
 
-async function showSessionConflictDialog(): Promise<SessionConflictChoice> {
-  return showSessionConflictDialogWithDeps({
-    dialog,
-    getMainWindow: () => mainWindow,
-  });
+async function showSessionConflictDialog(locale?: string | null): Promise<SessionConflictChoice> {
+  return showSessionConflictDialogWithDeps(
+    {
+      dialog,
+      getMainWindow: () => mainWindow,
+    },
+    locale,
+  );
 }
 
 function registerIpcHandlers(): void {

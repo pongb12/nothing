@@ -43,12 +43,12 @@ import { useGameLaunch } from "./hooks/streamSession/useGameLaunch";
 import { useSignalingEvents } from "./hooks/streamSession/useSignalingEvents";
 import {
   RECOVERABLE_STREAM_STATUSES,
-  SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS,
   remoteSessionEndCode,
   sendStreamClipboardPaste,
   sleep,
   useStreamSession,
 } from "./hooks/useStreamSession";
+import { buildRecoveryDelaySchedule } from "./lib/streamSessionHelpers";
 import { useQueueAdRuntime } from "./hooks/useQueueAdRuntime";
 import { usePlaytime } from "./utils/usePlaytime";
 import { createStreamDiagnosticsStore, useStreamDiagnosticsSelector } from "./utils/streamDiagnosticsStore";
@@ -79,7 +79,8 @@ import {
 } from "./lib/gameCatalog";
 import { resolveInstallToPlayStorageRegionUrl } from "./lib/launchOwnership";
 import { resolveAppLaunchMode } from "./lib/appLaunchMode";
-import { hasAnyEligiblePrintedWasteZone, isAllianceStreamingBaseUrl } from "./lib/printedWaste";
+import { hasAnyEligiblePrintedWasteZone, collectNukedZoneIds, isAllianceStreamingBaseUrl } from "./lib/printedWaste";
+import { applyPingResults, buildAutoSessionZones, pickAutoSessionZone } from "./lib/autoSession";
 import { getStreamPointerLockTarget, isStreamPointerLocked } from "./lib/pointerLock";
 import { normalizeMembershipTier } from "./lib/queueAds";
 import { clearRuntimeSnapshot, type RuntimeSnapshot } from "./lib/runtimeSnapshot";
@@ -1850,7 +1851,13 @@ export function App(): JSX.Element {
       throw new Error("Connection to the running session was lost and your login token is no longer available for resume.");
     }
 
-    if (recoveryState.attemptCount >= SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS.length) {
+    if (!settings.autoReconnectEnabled) {
+      console.log("[Recovery] Auto-reconnect disabled in settings");
+      return false;
+    }
+
+    const recoveryDelaySchedule = buildRecoveryDelaySchedule(settings.autoReconnectMaxAttempts);
+    if (recoveryState.attemptCount >= recoveryDelaySchedule.length) {
       console.warn("[Recovery] Recovery budget exhausted");
       return false;
     }
@@ -1862,14 +1869,14 @@ export function App(): JSX.Element {
       await disconnectSignalingControlled();
 
       let lastError: Error | null = null;
-      while (recoveryState.attemptCount < SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS.length) {
+      while (recoveryState.attemptCount < recoveryDelaySchedule.length) {
         const attemptIndex = recoveryState.attemptCount;
         recoveryState.attemptCount += 1;
         const attemptNumber = recoveryState.attemptCount;
-        const attemptDelayMs = SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS[attemptIndex] ?? 0;
+        const attemptDelayMs = recoveryDelaySchedule[attemptIndex] ?? 0;
 
         console.warn(
-          `[Recovery] Attempt ${attemptNumber}/${SIGNALING_RECOVERY_ATTEMPT_DELAYS_MS.length} after signaling disconnect: ${reason}`,
+          `[Recovery] Attempt ${attemptNumber}/${recoveryDelaySchedule.length} after signaling disconnect: ${reason}`,
         );
 
         if (attemptDelayMs > 0) {
@@ -1979,6 +1986,8 @@ export function App(): JSX.Element {
     resolveSessionClaimAppId,
     buildCurrentStreamSettings,
     resolveSubscriptionInfoForLaunch,
+    settings.autoReconnectEnabled,
+    settings.autoReconnectMaxAttempts,
   ]);
 
   const handleRemoteSessionEnd = useCallback((reason: string): void => {
@@ -2171,6 +2180,84 @@ export function App(): JSX.Element {
     setDetailsGame(null);
   }, []);
 
+  const [autoSessionNotice, setAutoSessionNotice] = useState<string | null>(null);
+  const autoSessionNoticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (autoSessionNoticeTimerRef.current !== null) {
+      window.clearTimeout(autoSessionNoticeTimerRef.current);
+    }
+  }, []);
+
+  /**
+   * Auto-session launch: pick the best queue server without showing the
+   * selector modal. Every failure path falls back to NVIDIA default routing
+   * so a broken PrintedWaste/ping backend can never block launching.
+   */
+  const launchWithAutoSession = useCallback(async (game: GameInfo, variantId?: string): Promise<void> => {
+    const launchWithDefaultRouting = (): void => {
+      void handlePlayGame(game, { variantId });
+    };
+    try {
+      const [queueResult, mappingResult] = await Promise.allSettled([
+        window.openNow.fetchPrintedWasteQueue(),
+        window.openNow.fetchPrintedWasteServerMapping(),
+      ]);
+      if (queueResult.status !== "fulfilled" || mappingResult.status !== "fulfilled") {
+        console.warn("[AutoSession] PrintedWaste unavailable, launching with default routing.", {
+          queueStatus: queueResult.status,
+          mappingStatus: mappingResult.status,
+        });
+        launchWithDefaultRouting();
+        return;
+      }
+      const queueData = queueResult.value;
+      if (!queueData || Object.keys(queueData).length === 0
+        || !hasAnyEligiblePrintedWasteZone(queueData, mappingResult.value)) {
+        launchWithDefaultRouting();
+        return;
+      }
+      const zones = buildAutoSessionZones(queueData, collectNukedZoneIds(mappingResult.value));
+      if (zones.length === 0) {
+        launchWithDefaultRouting();
+        return;
+      }
+
+      let pingMap = new Map<string, number | null>();
+      try {
+        const results = await window.openNow.pingRegions(
+          zones.map((zone) => ({ name: zone.zoneId, url: zone.routingUrl })),
+        );
+        pingMap = new Map(results.map((result) => [result.url, result.pingMs]));
+      } catch (error) {
+        console.warn("[AutoSession] Zone ping failed; scoring with queue data only.", error);
+      }
+
+      const bestZone = pickAutoSessionZone(applyPingResults(zones, pingMap));
+      if (!bestZone) {
+        console.warn("[AutoSession] No eligible zone after filtering, launching with default routing.");
+        launchWithDefaultRouting();
+        return;
+      }
+
+      console.log(
+        `[AutoSession] Selected ${bestZone.zoneId} (ping=${bestZone.pingMs ?? "?"}ms, queue=${bestZone.queuePosition})`,
+      );
+      if (autoSessionNoticeTimerRef.current !== null) {
+        window.clearTimeout(autoSessionNoticeTimerRef.current);
+      }
+      setAutoSessionNotice(bestZone.zoneId);
+      autoSessionNoticeTimerRef.current = window.setTimeout(() => {
+        autoSessionNoticeTimerRef.current = null;
+        setAutoSessionNotice(null);
+      }, 5000);
+      void handlePlayGame(game, { streamingBaseUrl: bestZone.routingUrl, variantId });
+    } catch (error) {
+      console.warn("[AutoSession] Auto selection failed, launching with default routing.", error);
+      launchWithDefaultRouting();
+    }
+  }, [handlePlayGame]);
+
   // Gate handler: shows queue server modal for FREE-tier users before launching
   const handleInitiatePlay = useCallback(async (game: GameInfo, variantId?: string) => {
     const effectiveTier = normalizeMembershipTier(
@@ -2184,6 +2271,12 @@ export function App(): JSX.Element {
       setQueueModalData(null);
       queueModalVariantIdRef.current = undefined;
       void handlePlayGame(game, { variantId });
+      return;
+    }
+    if (settings.autoSessionEnabled && streamStatus === "idle" && !launchInFlightRef.current) {
+      setQueueModalData(null);
+      queueModalVariantIdRef.current = undefined;
+      void launchWithAutoSession(game, variantId);
       return;
     }
     if (settings.hideServerSelector) {
@@ -2244,7 +2337,7 @@ export function App(): JSX.Element {
     }
     queueModalVariantIdRef.current = undefined;
     void handlePlayGame(game, { variantId });
-  }, [subscriptionInfo, authSession, selectedProvider, settings.hideServerSelector, streamStatus, handlePlayGame, effectiveStreamingBaseUrl]);
+  }, [subscriptionInfo, authSession, selectedProvider, settings.autoSessionEnabled, settings.hideServerSelector, streamStatus, handlePlayGame, launchWithAutoSession, effectiveStreamingBaseUrl]);
 
   const handleQueueModalConfirm = useCallback((zoneUrl: string | null) => {
     const game = queueModalGame;
@@ -3271,6 +3364,39 @@ export function App(): JSX.Element {
         onClose={handleCloseDetails}
         onExitComplete={() => setDetailsSurfacePresent(false)}
       />
+      <AnimatePresence>
+        {autoSessionNotice && (
+          <m.div
+            key="auto-session-notice"
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            style={{
+              position: "fixed",
+              bottom: 24,
+              left: "50%",
+              transform: "translateX(-50%)",
+              zIndex: 60,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 16px",
+              borderRadius: 12,
+              background: "rgba(15,17,21,0.92)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              color: "var(--ink, #e5e7eb)",
+              fontSize: 13,
+              boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+              pointerEvents: "none",
+            }}
+          >
+            {t("queue.autoSession.chosenToast", { zone: autoSessionNotice })}
+          </m.div>
+        )}
+      </AnimatePresence>
       {queueModalGame && streamStatus === "idle" && (
         <QueueServerSelectModal
           game={queueModalGame}

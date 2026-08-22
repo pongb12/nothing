@@ -10,7 +10,7 @@ export type ThanksLoadState = "idle" | "loading" | "loaded" | "error";
 export type StorageResetState = "idle" | "resetting" | "success" | "error";
 export type GameAccountBusyAction = "link" | "unlink" | "resync";
 
-export type SettingsSectionId = "account" | "stream" | "diagnostics" | "native-streamer" | "game" | "audio" | "input" | "console" | "interface" | "about" | "thanks";
+export type SettingsSectionId = "account" | "stream" | "diagnostics" | "native-streamer" | "game" | "audio" | "input" | "console" | "interface" | "auto-connect" | "about" | "thanks";
 export type SettingsSearchScopeId =
   | "account-storage"
   | "stream-region"
@@ -23,6 +23,7 @@ export type SettingsSearchScopeId =
   | "input"
   | "console"
   | "interface"
+  | "auto-connect"
   | "about"
   | "thanks";
 
@@ -231,6 +232,19 @@ export const SETTINGS_SCOPE_SEARCH_TERMS: Record<SettingsSearchScopeId, readonly
     "anti afk reminder",
     "afk notification",
     "afk reminder interval",
+  ],
+  "auto-connect": [
+    "auto connect",
+    "auto session",
+    "auto reconnect",
+    "reconnect",
+    "server select",
+    "best server",
+    "queue server",
+    "ping",
+    "latency",
+    "region auto pick",
+    "vietnam rule",
   ],
   about: [
     "about",

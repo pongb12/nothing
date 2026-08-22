@@ -24,6 +24,7 @@ import { SettingsDiagnosticsSection } from "./settings/sections/SettingsDiagnost
 import { SettingsGameSection } from "./settings/sections/SettingsGameSection";
 import { SettingsInputSection } from "./settings/sections/SettingsInputSection";
 import { SettingsInterfaceSection } from "./settings/sections/SettingsInterfaceSection";
+import { SettingsAutoConnectSection } from "./settings/sections/SettingsAutoConnectSection";
 import { SettingsNativeStreamerSection } from "./settings/sections/SettingsNativeStreamerSection";
 import { SettingsStreamSection } from "./settings/sections/SettingsStreamSection";
 import { SettingsThanksSection } from "./settings/sections/SettingsThanksSection";
@@ -227,6 +228,7 @@ export function SettingsPage({
     input: t("settings.sections.input"),
     console: t("settings.sections.console"),
     interface: t("settings.sections.interface"),
+    "auto-connect": t("settings.sections.autoConnect"),
     about: t("settings.sections.about"),
     thanks: t("settings.sections.thanks"),
   };
@@ -248,9 +250,10 @@ export function SettingsPage({
   const showInput = showAll ? scopeMatchesSearch("input") : activeSection === "input";
   const showConsole = showAll ? scopeMatchesSearch("console") : activeSection === "console";
   const showInterface = showAll ? scopeMatchesSearch("interface") : activeSection === "interface";
+  const showAutoConnect = showAll ? scopeMatchesSearch("auto-connect") : activeSection === "auto-connect";
   const showAbout = showAll ? scopeMatchesSearch("about") : activeSection === "about";
   const showThanks = showAll ? scopeMatchesSearch("thanks") : activeSection === "thanks";
-  const hasAnySearchMatches = showAccount || showStream || showDiagnostics || showNativeStreamer || showGame || showAudio || showInput || showConsole || showInterface || showAbout || showThanks;
+  const hasAnySearchMatches = showAccount || showStream || showDiagnostics || showNativeStreamer || showGame || showAudio || showInput || showConsole || showInterface || showAutoConnect || showAbout || showThanks;
   const shouldRenderSettingsSections = showAll || activeSection !== "thanks";
 
   return (
@@ -407,6 +410,14 @@ export function SettingsPage({
                       handleChange={handleChange}
                       handlePreview={handlePreview}
                       onSaved={markSaved}
+                    />
+                  )}
+                  {showAutoConnect && (
+                    <SettingsAutoConnectSection
+                      settings={settings}
+                      showAll={showAll}
+                      handleChange={handleChange}
+                      handlePreview={handlePreview}
                     />
                   )}
                   {showAbout && (

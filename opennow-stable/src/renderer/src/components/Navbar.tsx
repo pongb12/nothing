@@ -363,7 +363,7 @@ export const Navbar = memo(function Navbar({
               onClick={onResumeSession}
               disabled={isResumingSession || isTerminatingSession || !activeSession.serverIp}
             >
-              {isResumingSession ? <MotionSpinner size={14} label="Resuming session" /> : <PlayCircle size={14} />}
+              {isResumingSession ? <MotionSpinner size={14} label={t("session.resuming")} /> : <PlayCircle size={14} />}
               <span className="navbar-session-resume-text">{t("app.actions.resume")}</span>
               {activeSessionTitle && <span className="navbar-session-resume-game">{activeSessionTitle}</span>}
             </button>
@@ -378,7 +378,7 @@ export const Navbar = memo(function Navbar({
               onClick={onTerminateSession}
               disabled={isResumingSession || isTerminatingSession}
             >
-              {isTerminatingSession ? <MotionSpinner size={14} label="Ending session" /> : <Square size={12} />}
+              {isTerminatingSession ? <MotionSpinner size={14} label={t("session.ending")} /> : <Square size={12} />}
               <span className="navbar-session-terminate-text">{t("session.terminate")}</span>
             </button>
           </div>

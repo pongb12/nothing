@@ -1,16 +1,18 @@
 import type { GameInfo, GameVariant, StreamRegion, SubscriptionInfo } from "@shared/gfn";
 import { isEpicStore, isGameInLibrary, isOwnedVariant } from "@shared/gfn";
+import { t } from "../i18n";
 
 export interface LaunchOwnershipError {
   title: string;
   description: string;
 }
 
-const EPIC_OWNERSHIP_ERROR: LaunchOwnershipError = {
-  title: "Epic Games Library Required",
-  description:
-    "This Epic Games version is not in your GeForce NOW library. Add it to Epic, sync GeForce NOW, or choose another owned store.",
-};
+function getEpicOwnershipError(): LaunchOwnershipError {
+  return {
+    title: t("errors.epicLibraryRequiredTitle"),
+    description: t("errors.epicLibraryRequiredDescription"),
+  };
+}
 
 export function isInstallToPlayGame(game: Pick<GameInfo, "playType">): boolean {
   return game.playType === "INSTALL_TO_PLAY";
@@ -66,5 +68,5 @@ export function getEpicOwnershipLaunchError(selectedVariant?: GameVariant): Laun
     return null;
   }
 
-  return EPIC_OWNERSHIP_ERROR;
+  return getEpicOwnershipError();
 }

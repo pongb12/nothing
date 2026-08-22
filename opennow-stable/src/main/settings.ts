@@ -201,6 +201,18 @@ export class SettingsManager {
       if (merged.recordingFps !== recordingFpsBefore) {
         migrated = true;
       }
+      merged.autoReconnectEnabled = merged.autoReconnectEnabled !== false;
+      const reconnectAttemptsRaw = (parsed as { autoReconnectMaxAttempts?: unknown }).autoReconnectMaxAttempts;
+      if (typeof reconnectAttemptsRaw === "boolean" || typeof reconnectAttemptsRaw === "string") {
+        migrated = true;
+      }
+      const reconnectAttemptsNormalized = Number.isFinite(Number(reconnectAttemptsRaw))
+        ? Math.max(0, Math.min(5, Math.round(Number(reconnectAttemptsRaw))))
+        : merged.autoReconnectMaxAttempts;
+      if (merged.autoReconnectMaxAttempts !== reconnectAttemptsNormalized) {
+        merged.autoReconnectMaxAttempts = reconnectAttemptsNormalized;
+        migrated = true;
+      }
       if (migrated) {
         writeFileSync(this.settingsPath, JSON.stringify(merged, null, 2), "utf-8");
       }

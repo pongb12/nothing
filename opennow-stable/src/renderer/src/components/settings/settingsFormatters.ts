@@ -22,6 +22,7 @@ import {
 } from "@shared/gfn";
 import { getAccentColorOptions } from "../../lib/uiCustomization";
 import { normalizeShortcut } from "../../shortcuts";
+import { t } from "../../i18n";
 
 export const POSTER_SIZE_MIN = 75;
 export const POSTER_SIZE_MAX = 135;
@@ -44,19 +45,20 @@ export const allColorQualityOptions: { value: ColorQuality; label: string; descr
 
 export const colorQualityOptions: { value: ColorQuality; label: string; description: string }[] = [...allColorQualityOptions];
 
-export const nativeVideoBackendOptions: { value: NativeVideoBackendPreference; label: string; description: string }[] = [
-  { value: "auto", label: "Auto", description: "Pick the default native path for the session" },
-  { value: "d3d12", label: "DirectX 12", description: "Use the D3D12 decoder and renderer" },
-  { value: "d3d11", label: "DirectX 11", description: "Use the D3D11 decoder and renderer" },
-  { value: "nvdec", label: "NVIDIA NVDEC", description: "Use NVIDIA's native Linux hardware decoders" },
-  { value: "vaapi", label: "VAAPI", description: "Use Linux VA-API hardware decoding" },
-  { value: "v4l2", label: "V4L2", description: "Use Linux V4L2 hardware decoding, including Raspberry Pi" },
-  { value: "vulkan", label: "Vulkan", description: "Use Vulkan presentation where supported; Windows internal mode uses a compatible D3D presentation path" },
-  { value: "software", label: "Software", description: "Decode on the CPU with libav" },
+export const nativeVideoBackendOptions: { value: NativeVideoBackendPreference; labelKey: string; descriptionKey: string }[] = [
+  { value: "auto", labelKey: "settings.options.nativeBackend.auto", descriptionKey: "settings.options.nativeBackend.autoDescription" },
+  { value: "d3d12", labelKey: "settings.options.nativeBackend.d3d12", descriptionKey: "settings.options.nativeBackend.d3d12Description" },
+  { value: "d3d11", labelKey: "settings.options.nativeBackend.d3d11", descriptionKey: "settings.options.nativeBackend.d3d11Description" },
+  { value: "nvdec", labelKey: "settings.options.nativeBackend.nvdec", descriptionKey: "settings.options.nativeBackend.nvdecDescription" },
+  { value: "vaapi", labelKey: "settings.options.nativeBackend.vaapi", descriptionKey: "settings.options.nativeBackend.vaapiDescription" },
+  { value: "v4l2", labelKey: "settings.options.nativeBackend.v4l2", descriptionKey: "settings.options.nativeBackend.v4l2Description" },
+  { value: "vulkan", labelKey: "settings.options.nativeBackend.vulkan", descriptionKey: "settings.options.nativeBackend.vulkanDescription" },
+  { value: "software", labelKey: "settings.options.nativeBackend.software", descriptionKey: "settings.options.nativeBackend.softwareDescription" },
 ];
 
 export const APP_LANGUAGE_LABELS: Record<string, string> = {
   en: "English",
+  vi: "Tiếng Việt",
   es: "Español",
   fr: "Français",
   de: "Deutsch",
@@ -121,13 +123,13 @@ export function getAvailableNativeCodecLabels(backend: NativeVideoBackendCapabil
 export function formatGstreamerRuntimeLabel(status: NativeStreamerStatus | null): string {
   switch (status?.gstreamerRuntime.source) {
     case "bundled":
-      return status.gstreamerAvailable ? "Bundled Runtime Used" : "Bundled Runtime Found";
+      return status.gstreamerAvailable ? t("settings.options.gstreamerRuntime.bundledUsed") : t("settings.options.gstreamerRuntime.bundledFound");
     case "system":
-      return "System Runtime";
+      return t("settings.options.gstreamerRuntime.system");
     case "missing":
-      return "Runtime Missing";
+      return t("settings.options.gstreamerRuntime.missing");
     default:
-      return "Runtime Unknown";
+      return t("settings.options.gstreamerRuntime.unknown");
   }
 }
 
@@ -222,13 +224,13 @@ export function getShortcutConflictMessage(
     .filter((parsed) => parsed.valid)
     .map((parsed) => parsed.canonical);
   if (sidebarShortcuts.includes(candidateCanonical)) {
-    return "Shortcut conflicts with the settings sidebar toggle.";
+    return t("settings.options.shortcutConflicts.sidebarToggle");
   }
   for (const key of SHORTCUT_SETTING_KEYS) {
     if (key === editingKey) continue;
     const parsed = normalizeShortcut(currentSettings[key]);
     if (parsed.valid && parsed.canonical === candidateCanonical) {
-      return "Shortcut conflicts with another binding.";
+      return t("settings.options.shortcutConflicts.anotherBinding");
     }
   }
   return null;
@@ -243,13 +245,13 @@ export const microphoneModeOptions: Array<{ value: MicrophoneMode; label: string
 export function getMicrophonePermissionError(result: MicrophonePermissionResult): string {
   switch (result.status) {
     case "denied":
-      return "Microphone access was denied. Enable microphone access for OpenNOW in System Settings → Privacy & Security → Microphone.";
+      return t("settings.options.micPermission.denied");
     case "restricted":
-      return "Microphone access is restricted by macOS and cannot be enabled from OpenNOW.";
+      return t("settings.options.micPermission.restricted");
     case "unknown":
-      return "Unable to determine microphone permission status. Check macOS microphone privacy settings for OpenNOW.";
+      return t("settings.options.micPermission.unknown");
     default:
-      return "Microphone access is not available.";
+      return t("settings.options.micPermission.unavailable");
   }
 }
 
@@ -296,6 +298,18 @@ export const ASPECT_RATIO_ORDER = [
   "4:3 Legacy",
   "Other",
 ] as const;
+
+export type AspectRatioCategory = (typeof ASPECT_RATIO_ORDER)[number];
+
+/** Translation keys for aspect-ratio group headers (classifyAspectRatio values). */
+export const ASPECT_RATIO_LABEL_KEYS: Record<AspectRatioCategory, string> = {
+  "16:9 Standard": "settings.options.aspectRatio.standard",
+  "16:10 Widescreen": "settings.options.aspectRatio.widescreen",
+  "21:9 Ultrawide": "settings.options.aspectRatio.ultrawide",
+  "32:9 Super Ultrawide": "settings.options.aspectRatio.superUltrawide",
+  "4:3 Legacy": "settings.options.aspectRatio.legacy",
+  Other: "settings.options.aspectRatio.other",
+};
 
 export function classifyAspectRatio(width: number, height: number): string {
   const ratio = width / height;
@@ -446,23 +460,52 @@ export function formatUpdaterTimestamp(value?: number): string | null {
 export function getUpdaterBadgeLabel(state: AppUpdaterState): string {
   switch (state.status) {
     case "disabled":
-      return "Packaged builds only";
-    case "idle":
-      return "Idle";
+      return t("settings.options.updater.packagedOnly");    case "idle":
+      return t("settings.options.updater.idle");
     case "checking":
-      return "Checking";
+      return t("settings.options.updater.checking");
     case "available":
-      return "Update available";
+      return t("settings.options.updater.available");
     case "not-available":
-      return "Up to date";
+      return t("settings.options.updater.upToDate");
     case "downloading":
-      return "Downloading";
+      return t("settings.options.updater.downloading");
     case "downloaded":
-      return "Ready to install";
+      return t("settings.options.updater.readyToInstall");
     case "error":
-      return "Error";
+      return t("settings.options.updater.error");
     default:
-      return "Idle";
+      return t("settings.options.updater.idle");
+  }
+}
+
+/**
+ * Localized updater status message. Main-process updater strings are English
+ * and free-form, so the renderer derives display text from the structured
+ * status instead. Error details stay raw because they are technical.
+ */
+export function getUpdaterStateMessage(state: AppUpdaterState): string | null {
+  switch (state.status) {
+    case "checking":
+      return t("settings.about.updaterMessages.checking");
+    case "available":
+      return t("settings.about.updaterMessages.available", {
+        version: state.availableVersion ?? "",
+      });
+    case "not-available":
+      return t("settings.about.updaterMessages.upToDate");
+    case "downloading":
+      return t("settings.about.updaterMessages.downloading", {
+        version: state.availableVersion ?? "",
+      });
+    case "downloaded":
+      return t("settings.about.updaterMessages.downloaded", {
+        version: state.downloadedVersion ?? state.availableVersion ?? "",
+      });
+    case "error":
+      return state.message?.trim() || t("settings.options.updater.error");
+    default:
+      return null;
   }
 }
 

@@ -11,20 +11,21 @@ import {
 } from "@shared/gfn";
 import type { StreamDiagnosticsStore } from "../../../utils/streamDiagnosticsStore";
 import { SidebarMicMutedBadge } from "../StreamEmptyStates";
+import { useTranslation } from "../../../i18n";
 
 const MICROPHONE_MODES = [
-  { value: "disabled" as MicrophoneMode, label: "Disabled", description: "No microphone input" },
-  { value: "push-to-talk" as MicrophoneMode, label: "Push-to-Talk", description: "Hold a key to talk" },
-  { value: "voice-activity" as MicrophoneMode, label: "Voice Activity", description: "Always listen" },
+  { value: "disabled" as MicrophoneMode, labelKey: "stream.quickMenu.controls.mic.disabled", descriptionKey: "stream.quickMenu.controls.mic.disabledDescription" },
+  { value: "push-to-talk" as MicrophoneMode, labelKey: "stream.quickMenu.controls.mic.pushToTalk", descriptionKey: "stream.quickMenu.controls.mic.pushToTalkDescription" },
+  { value: "voice-activity" as MicrophoneMode, labelKey: "stream.quickMenu.controls.mic.voiceActivity", descriptionKey: "stream.quickMenu.controls.mic.voiceActivityDescription" },
 ];
 
 const VIDEO_FILTER_CONTROLS = [
-  { key: "sharpen", label: "Sharpen", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%`, hint: "Contrast-adaptive sharpening. Counters stream compression blur." },
-  { key: "saturation", label: "Saturation", min: 0, max: 200, neutral: 100, format: (value: number) => `${value}%` },
-  { key: "contrast", label: "Contrast", min: 50, max: 150, neutral: 100, format: (value: number) => `${value}%` },
-  { key: "brightness", label: "Brightness", min: 50, max: 150, neutral: 100, format: (value: number) => `${value}%` },
-  { key: "vibrance", label: "Vibrance", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%`, hint: "Boosts muted colors without oversaturating." },
-  { key: "filmGrain", label: "Film Grain", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%` },
+  { key: "sharpen", labelKey: "stream.quickMenu.controls.filters.sharpen", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%`, hintKey: "stream.quickMenu.controls.filters.sharpenHint" },
+  { key: "saturation", labelKey: "stream.quickMenu.controls.filters.saturation", min: 0, max: 200, neutral: 100, format: (value: number) => `${value}%` },
+  { key: "contrast", labelKey: "stream.quickMenu.controls.filters.contrast", min: 50, max: 150, neutral: 100, format: (value: number) => `${value}%` },
+  { key: "brightness", labelKey: "stream.quickMenu.controls.filters.brightness", min: 50, max: 150, neutral: 100, format: (value: number) => `${value}%` },
+  { key: "vibrance", labelKey: "stream.quickMenu.controls.filters.vibrance", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%`, hintKey: "stream.quickMenu.controls.filters.vibranceHint" },
+  { key: "filmGrain", labelKey: "stream.quickMenu.controls.filters.filmGrain", min: 0, max: 100, neutral: 0, format: (value: number) => `${value}%` },
 ] as const;
 
 interface StreamQuickMenuControlsPageProps {
@@ -60,22 +61,23 @@ export function StreamQuickMenuControlsPage({
   micTrack,
   micMeterRef,
 }: StreamQuickMenuControlsPageProps): JSX.Element {
+  const { t } = useTranslation();
   return (
     <div className="sidebar-page" role="tabpanel">
       <section className="sidebar-section">
         <div className="sidebar-section-header">
-          <span>Mouse Preferences</span>
-          <span className="sidebar-section-sub">Fine-tune cursor movement.</span>
+          <span>{t("stream.quickMenu.controls.mousePrefs")}</span>
+          <span className="sidebar-section-sub">{t("stream.quickMenu.controls.mousePrefsHint")}</span>
         </div>
         <div className="sidebar-row sidebar-row--column">
           <div className="sidebar-row-top">
-            <span className="sidebar-label">Mouse Sensitivity</span>
+            <span className="sidebar-label">{t("stream.quickMenu.controls.mouseSensitivity")}</span>
             <span className="settings-value-badge">{mouseSensitivity.toFixed(2)}x</span>
           </div>
           <input
             type="range"
             name="mouse-sensitivity"
-            aria-label="Mouse sensitivity"
+            aria-label={t("stream.quickMenu.controls.mouseSensitivityAria")}
             className="settings-slider"
             min={0.1}
             max={4}
@@ -88,17 +90,17 @@ export function StreamQuickMenuControlsPage({
               }
             }}
           />
-          <span className="sidebar-hint">Multiplier applied to mouse movement (1.00 = default).</span>
+          <span className="sidebar-hint">{t("stream.quickMenu.controls.mouseSensitivityHint")}</span>
         </div>
         <div className="sidebar-row sidebar-row--column">
           <div className="sidebar-row-top">
-            <span className="sidebar-label">Mouse Accelerator</span>
+            <span className="sidebar-label">{t("stream.quickMenu.controls.mouseAccelerator")}</span>
             <span className="settings-value-badge">{Math.round(mouseAcceleration)}%</span>
           </div>
           <input
             type="range"
             name="mouse-acceleration"
-            aria-label="Mouse accelerator"
+            aria-label={t("stream.quickMenu.controls.mouseAcceleratorAria")}
             className="settings-slider"
             min={1}
             max={150}
@@ -111,29 +113,29 @@ export function StreamQuickMenuControlsPage({
               }
             }}
           />
-          <span className="sidebar-hint">Dynamic turn boost strength (1% = off-like, 150% = strongest).</span>
+          <span className="sidebar-hint">{t("stream.quickMenu.controls.mouseAcceleratorHint")}</span>
         </div>
       </section>
       <div className="sidebar-separator" aria-hidden="true" />
       <section className="sidebar-section">
         <div className="sidebar-section-header">
-          <span>Frame Interpolation</span>
-          <span className="sidebar-section-sub">Experimental Framegen WebGPU processing.</span>
+          <span>{t("stream.quickMenu.controls.frameInterpolation")}</span>
+          <span className="sidebar-section-sub">{t("stream.quickMenu.controls.frameInterpolationHint")}</span>
         </div>
         {gstreamerEnabled ? (
           <span className="sidebar-hint">
-            Frame interpolation is unavailable while the native streamer renders the video.
+            {t("stream.quickMenu.controls.frameInterpolationUnavailableNative")}
           </span>
         ) : (
           <>
             <div className="sidebar-row sidebar-row--aligned">
-              <span className="sidebar-label">Enable Interpolation</span>
-              <label className="sidebar-mini-toggle" title="Enable neural frame interpolation" tabIndex={0}>
+              <span className="sidebar-label">{t("stream.quickMenu.controls.enableInterpolation")}</span>
+              <label className="sidebar-mini-toggle" title={t("stream.quickMenu.controls.enableInterpolationTitle")} tabIndex={0}>
                 <input
                   type="checkbox"
                   name="enable-frame-interpolation"
                   checked={frameInterpolation.enabled}
-                  aria-label="Enable frame interpolation"
+                  aria-label={t("stream.quickMenu.controls.enableInterpolation")}
                   onChange={(event) => onFrameInterpolationChange({
                     ...frameInterpolation,
                     enabled: event.target.checked,
@@ -146,10 +148,10 @@ export function StreamQuickMenuControlsPage({
               <>
                 <div className="sidebar-row sidebar-row--column">
                   <div className="sidebar-row-top">
-                    <span className="sidebar-label">Frame Factor</span>
+                    <span className="sidebar-label">{t("stream.quickMenu.controls.frameFactor")}</span>
                     <span className="settings-value-badge">{frameInterpolation.factor}×</span>
                   </div>
-                  <div className="sidebar-chip-row" role="group" aria-label="Frame interpolation factor">
+                  <div className="sidebar-chip-row" role="group" aria-label={t("stream.quickMenu.controls.frameFactor")}>
                     {FRAME_INTERPOLATION_FACTOR_OPTIONS.map((factor) => (
                       <button
                         key={factor}
@@ -165,10 +167,10 @@ export function StreamQuickMenuControlsPage({
                 </div>
                 <div className="sidebar-row sidebar-row--column">
                   <div className="sidebar-row-top">
-                    <span className="sidebar-label">Model Quality</span>
+                    <span className="sidebar-label">{t("stream.quickMenu.controls.modelQuality")}</span>
                     <span className="settings-value-badge">{frameInterpolation.quality}p</span>
                   </div>
-                  <div className="sidebar-chip-row" role="group" aria-label="Frame interpolation model quality">
+                  <div className="sidebar-chip-row" role="group" aria-label={t("stream.quickMenu.controls.modelQuality")}>
                     {FRAME_INTERPOLATION_QUALITY_OPTIONS.map((quality) => (
                       <button
                         key={quality}
@@ -182,7 +184,7 @@ export function StreamQuickMenuControlsPage({
                     ))}
                   </div>
                   <span className="sidebar-hint">
-                    Lower quality reduces GPU load. Changes restart the interpolation runtime.
+                    {t("stream.quickMenu.controls.interpolationQualityHint")}
                   </span>
                 </div>
               </>
@@ -193,21 +195,21 @@ export function StreamQuickMenuControlsPage({
       <div className="sidebar-separator" aria-hidden="true" />
       <section className="sidebar-section">
         <div className="sidebar-section-header">
-          <span>Video Filters</span>
-          <span className="sidebar-section-sub">GPU shaders applied to the stream.</span>
+          <span>{t("stream.quickMenu.controls.videoFilters")}</span>
+          <span className="sidebar-section-sub">{t("stream.quickMenu.controls.videoFiltersHint")}</span>
         </div>
         {gstreamerEnabled ? (
-          <span className="sidebar-hint">Video filters are unavailable while the native streamer renders the video.</span>
+          <span className="sidebar-hint">{t("stream.quickMenu.controls.filtersUnavailableNative")}</span>
         ) : (
           <>
             <div className="sidebar-row sidebar-row--aligned">
-              <span className="sidebar-label">Enable Filters</span>
-              <label className="sidebar-mini-toggle" title="Enable GPU post-processing filters" tabIndex={0}>
+              <span className="sidebar-label">{t("stream.quickMenu.controls.enableFilters")}</span>
+              <label className="sidebar-mini-toggle" title={t("stream.quickMenu.controls.enableFiltersTitle")} tabIndex={0}>
                 <input
                   type="checkbox"
                   name="enable-video-filters"
                   checked={videoShader.enabled}
-                  aria-label="Enable video filters"
+                  aria-label={t("stream.quickMenu.controls.enableFiltersAria")}
                   onChange={(event) => onVideoShaderChange({ ...videoShader, enabled: event.target.checked })}
                 />
                 <span className="sidebar-mini-toggle-track" />
@@ -215,16 +217,18 @@ export function StreamQuickMenuControlsPage({
             </div>
             {videoShader.enabled && (
               <>
-                {VIDEO_FILTER_CONTROLS.map((control) => (
+                {VIDEO_FILTER_CONTROLS.map((control) => {
+                  const label = t(control.labelKey);
+                  return (
                   <div key={control.key} className="sidebar-row sidebar-row--column">
                     <div className="sidebar-row-top">
-                      <span className="sidebar-label">{control.label}</span>
+                      <span className="sidebar-label">{label}</span>
                       <span className="settings-value-badge">{control.format(videoShader[control.key])}</span>
                     </div>
                     <input
                       type="range"
                       name={`video-filter-${control.key}`}
-                      aria-label={`${control.label} video filter`}
+                      aria-label={t("stream.quickMenu.controls.filterAria", { label })}
                       className="settings-slider"
                       min={control.min}
                       max={control.max}
@@ -241,17 +245,18 @@ export function StreamQuickMenuControlsPage({
                       }}
                       onDoubleClick={() => onVideoShaderChange({ ...videoShader, [control.key]: control.neutral })}
                     />
-                    {"hint" in control && control.hint && <span className="sidebar-hint">{control.hint}</span>}
+                    {"hintKey" in control && control.hintKey && <span className="sidebar-hint">{t(control.hintKey)}</span>}
                   </div>
-                ))}
+                  );
+                })}
                 <div className="sidebar-row sidebar-row--aligned">
-                  <span className="sidebar-label">Reset Filters</span>
+                  <span className="sidebar-label">{t("stream.quickMenu.controls.resetFilters")}</span>
                   <button
                     type="button"
                     className="sidebar-button"
                     onClick={() => onVideoShaderChange({ ...DEFAULT_VIDEO_SHADER_SETTINGS, enabled: true })}
                   >
-                    <span>Reset</span>
+                    <span>{t("stream.quickMenu.controls.reset")}</span>
                   </button>
                 </div>
               </>
@@ -262,14 +267,16 @@ export function StreamQuickMenuControlsPage({
       <div className="sidebar-separator" aria-hidden="true" />
       <section className="sidebar-section">
         <div className="sidebar-section-header">
-          <span>Audio</span>
-          <span className="sidebar-section-sub">Configure microphone handling.</span>
+          <span>{t("stream.quickMenu.controls.audio")}</span>
+          <span className="sidebar-section-sub">{t("stream.quickMenu.controls.audioHint")}</span>
         </div>
         <div className="sidebar-row sidebar-row--column">
           <div className="sidebar-row-top">
-            <span className="sidebar-label">Microphone Mode</span>
+            <span className="sidebar-label">{t("stream.quickMenu.controls.microphoneMode")}</span>
             <span className="settings-value-badge">
-              {MICROPHONE_MODES.find((option) => option.value === microphoneMode)?.label ?? microphoneMode}
+              {MICROPHONE_MODES.find((option) => option.value === microphoneMode)
+                ? t(MICROPHONE_MODES.find((option) => option.value === microphoneMode)!.labelKey)
+                : microphoneMode}
             </span>
           </div>
           <div className="sidebar-chip-row">
@@ -280,26 +287,28 @@ export function StreamQuickMenuControlsPage({
                 className={`sidebar-chip${microphoneMode === option.value ? " sidebar-chip--active" : ""}`}
                 onClick={() => onMicrophoneModeChange(option.value)}
               >
-                <span>{option.label}</span>
+                <span>{t(option.labelKey)}</span>
               </button>
             ))}
           </div>
           <span className="sidebar-hint">
-            {MICROPHONE_MODES.find((option) => option.value === microphoneMode)?.description ?? ""}
+            {MICROPHONE_MODES.find((option) => option.value === microphoneMode)
+              ? t(MICROPHONE_MODES.find((option) => option.value === microphoneMode)!.descriptionKey)
+              : ""}
           </span>
         </div>
         {microphoneMode !== "disabled" && (
           <div className="sidebar-row sidebar-row--column">
             <div className="sidebar-row-top">
-              <span className="sidebar-label">Send level</span>
+              <span className="sidebar-label">{t("stream.quickMenu.controls.sendLevel")}</span>
               <SidebarMicMutedBadge diagnosticsStore={diagnosticsStore} micTrack={micTrack} />
             </div>
             <canvas
               ref={micMeterRef}
               className="mic-meter-canvas"
-              aria-label="Microphone send level (what others hear)"
+              aria-label={t("stream.quickMenu.controls.micMeterAria")}
             />
-            {!micTrack && <span className="sidebar-hint">Mic not active — check mode and permissions.</span>}
+            {!micTrack && <span className="sidebar-hint">{t("stream.quickMenu.controls.micNotActive")}</span>}
           </div>
         )}
       </section>

@@ -5,6 +5,7 @@ import type {
 } from "@shared/bugReport";
 import type { StreamDiagnostics } from "../platforms/gfn/webrtcClient";
 import { getStreamServerLocationLabel } from "../platforms/gfn/webrtc/sessionDiagnostics";
+import { t } from "../i18n";
 
 export interface StreamSessionReportContext {
   gameTitle: string;
@@ -152,7 +153,7 @@ export class StreamSessionReportAccumulator {
 
     return {
       schemaVersion: 1,
-      gameTitle: this.context.gameTitle.trim() || "Cloud session",
+      gameTitle: this.context.gameTitle.trim() || t("sessionReport.fallbackTitle"),
       startedAt: new Date(this.startedAtMs).toISOString(),
       finishedAt: new Date(finishedAtMs).toISOString(),
       durationSeconds: Math.max(0, Math.floor((finishedAtMs - this.startedAtMs) / 1000)),
@@ -283,8 +284,11 @@ function buildFindings(input: {
     && normalizeResolution(input.deliveredResolution) !== normalizeResolution(input.requestedResolution)
   ) {
     findings.push({
-      title: "Delivered resolution changed",
-      detail: `The stream delivered ${input.deliveredResolution} instead of the requested ${input.requestedResolution}. This can reflect a provider, game, or recovery mode change.`,
+      title: t("sessionReport.findings.resolutionChanged.title"),
+      detail: t("sessionReport.findings.resolutionChanged.detail", {
+        delivered: input.deliveredResolution,
+        requested: input.requestedResolution,
+      }),
       kind: "warning",
     });
   }
@@ -294,15 +298,20 @@ function buildFindings(input: {
     && !input.deliveredCodec.toLowerCase().includes(input.requestedCodec.toLowerCase())
   ) {
     findings.push({
-      title: "Delivered codec changed",
-      detail: `The negotiated stream used ${input.deliveredCodec} instead of ${input.requestedCodec}.`,
+      title: t("sessionReport.findings.codecChanged.title"),
+      detail: t("sessionReport.findings.codecChanged.detail", {
+        delivered: input.deliveredCodec,
+        requested: input.requestedCodec,
+      }),
       kind: "warning",
     });
   }
   if (input.decoderRecoveryAttempts > 0) {
     findings.push({
-      title: "Video recovery was used",
-      detail: `OpenNOW recorded ${input.decoderRecoveryAttempts} decoder recovery ${input.decoderRecoveryAttempts === 1 ? "attempt" : "attempts"} during this session.`,
+      title: t("sessionReport.findings.recoveryUsed.title"),
+      detail: t("sessionReport.findings.recoveryUsed.detail", {
+        count: input.decoderRecoveryAttempts,
+      }),
       kind: "warning",
     });
   }
@@ -321,15 +330,15 @@ function buildRecommendations(input: {
   const recommendations: DesktopSessionReportFinding[] = [];
   if ((input.packetLossPercent ?? 0) > 1) {
     recommendations.push({
-      title: "Reduce packet loss",
-      detail: "Pause competing uploads, reduce wireless interference, or use Ethernet. Packet loss above 1% can cause blur, stutter, and reconnects.",
+      title: t("sessionReport.recommendationItems.reducePacketLoss.title"),
+      detail: t("sessionReport.recommendationItems.reducePacketLoss.detail"),
       kind: "warning",
     });
   }
   if ((input.averagePingMs ?? 0) > 80 || (input.averageJitterMs ?? 0) > 20) {
     recommendations.push({
-      title: "Stabilize latency",
-      detail: "Choose the closest server, disable VPN routing, and pause background downloads. Wired Ethernet or strong 5/6 GHz Wi-Fi is usually the most predictable.",
+      title: t("sessionReport.recommendationItems.stabilizeLatency.title"),
+      detail: t("sessionReport.recommendationItems.stabilizeLatency.detail"),
       kind: "warning",
     });
   }
@@ -340,22 +349,24 @@ function buildRecommendations(input: {
     && (input.averageDecodeMs ?? 0) > frameBudgetMs * 0.85
   ) {
     recommendations.push({
-      title: "Reduce local decode load",
-      detail: `The decoder used much of the ${frameBudgetMs.toFixed(1)} ms frame budget. Try a lower resolution or FPS, close GPU-heavy apps, or switch the video decoder mode.`,
+      title: t("sessionReport.recommendationItems.reduceDecodeLoad.title"),
+      detail: t("sessionReport.recommendationItems.reduceDecodeLoad.detail", {
+        budget: frameBudgetMs.toFixed(1),
+      }),
       kind: "warning",
     });
   }
   if ((input.frameDropPercent ?? 0) > 1 && recommendations.length < MAX_RECOMMENDATIONS) {
     recommendations.push({
-      title: "Reduce frame drops",
-      detail: "Close GPU-heavy background apps and update the graphics driver. If drops continue, lower the stream resolution or FPS.",
+      title: t("sessionReport.recommendationItems.reduceFrameDrops.title"),
+      detail: t("sessionReport.recommendationItems.reduceFrameDrops.detail"),
       kind: "warning",
     });
   }
   if (recommendations.length === 0) {
     recommendations.push({
-      title: "Connection looked healthy",
-      detail: "No network or decoder metric crossed the report thresholds. Keep the same server and network setup for similarly consistent sessions.",
+      title: t("sessionReport.recommendationItems.healthyConnection.title"),
+      detail: t("sessionReport.recommendationItems.healthyConnection.detail"),
       kind: "info",
     });
   }
