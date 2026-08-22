@@ -1,16 +1,16 @@
 {
   "name": "opennow-stable",
-  "desktopName": "com.zortos.opennow.stable.desktop",
+  "desktopName": "com.pongb12.opennow.desktop",
   "version": "0.5.4",
-  "description": "Electron-based OpenNOW stable client",
+  "description": "Electron-based OpenNOW stable client (Linux fork)",
   "author": {
-    "name": "zortos293",
-    "email": "zortos293@users.noreply.github.com"
+    "name": "Pongb12",
+    "email": "pongb12@users.noreply.github.com"
   },
-  "homepage": "https://github.com/OpenCloudGaming/OpenNOW",
+  "homepage": "https://github.com/pongb12/nothing",
   "repository": {
     "type": "git",
-    "url": "https://github.com/OpenCloudGaming/OpenNOW.git"
+    "url": "https://github.com/pongb12/nothing.git"
   },
   "private": true,
   "type": "module",
@@ -90,14 +90,14 @@
     "ws": "$ws"
   },
   "build": {
-    "appId": "com.zortos.opennow.stable",
+    "appId": "com.pongb12.opennow",
     "productName": "OpenNOW",
     "afterSign": "scripts/after-sign-mac.mjs",
     "publish": [
       {
         "provider": "github",
-        "owner": "OpenCloudGaming",
-        "repo": "OpenNOW"
+        "owner": "pongb12",
+        "repo": "nothing"
       }
     ],
     "icon": "../logo.png",
@@ -122,22 +122,9 @@
       }
     ],
     "electronLanguages": [
-      "de",
       "en-GB",
       "en-US",
-      "es",
-      "es-419",
-      "fr",
-      "ja",
-      "ko",
-      "nl",
-      "pl",
-      "ro",
-      "ru",
-      "tr",
-      "vi",
-      "zh-CN",
-      "zh-TW"
+      "vi"
     ],
     "asar": true,
     "win": {
@@ -173,7 +160,7 @@
         "deb"
       ],
       "category": "Game",
-      "maintainer": "zortos293 <zortos293@users.noreply.github.com>",
+      "maintainer": "Pongb12 <pongb12@users.noreply.github.com>",
       "artifactName": "OpenNOW-v${version}-linux-${arch}.${ext}"
     },
     "deb": {
